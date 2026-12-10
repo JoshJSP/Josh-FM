@@ -15,13 +15,14 @@ const NEW_CACHE=/const CACHE='([^']+)'/.exec(SW)[1];
 const OLD_CACHE='mair-v100-oude-release';
 const {chromium}=(()=>{for(const t of [()=>createRequire(import.meta.url)('playwright'),()=>createRequire(path.join(execSync('npm root -g',{encoding:'utf8'}).trim(),'/'))('playwright')]){try{return t()}catch{/* volgende */}}throw new Error('Playwright niet gevonden')})();
 
-let release='old',down=false;
+let release='old',down=false,slowMs=0;
 const server=http.createServer((req,res)=>{
   if(down)return req.socket.destroy();
   const p=new URL(req.url,'http://x').pathname;
   const send=(type,body)=>{res.writeHead(200,{'content-type':type,'cache-control':'no-store'});res.end(body)};
   if(p==='/sw.js')return send('text/javascript',release==='old'?SW.replace(NEW_CACHE,OLD_CACHE):SW);
   if(p==='/'||p==='/index.html')return send('text/html',`<!doctype html><html><head><link rel="stylesheet" href="styles.css"></head><body data-html="${release}"><script>navigator.serviceWorker.register('./sw.js').then(r=>r.update())</script></body></html>`);
+  if(p.endsWith('.css')&&slowMs){const r=release;return setTimeout(()=>{try{send('text/css',`body{--release:"${r}-traag"}`)}catch{/* verbinding al weg */}},slowMs)}
   if(p.endsWith('.css'))return send('text/css',`body{--release:"${release}"}`);
   if(p.endsWith('.js'))return send('text/javascript',`/* ${release} */`);
   res.writeHead(404);res.end();
@@ -59,6 +60,14 @@ try{
   await page.reload();
   t.ok('offline: HTML en CSS uit de cache zijn allebei nieuw',JSON.stringify(await seen())==='{"html":"new","css":"new"}',JSON.stringify(await seen()));
   down=false;
+
+  // 4. slecht bereik (auto): CSS komt pas na 8 s. Met een kopie in de cache wacht de pagina daar niet op.
+  slowMs=8000;
+  const t0=Date.now();await page.reload({waitUntil:'load'});const ms=Date.now()-t0;
+  t.ok('traag netwerk: pagina laadt binnen 5 s uit de cache ('+ms+' ms)',ms<5000&&(await seen()).css==='new',JSON.stringify(await seen())+' '+ms+' ms');
+  for(let i=0;i<60&&(await cachedCss())!=='body{--release:"new-traag"}';i++)await new Promise(r=>setTimeout(r,200));
+  t.ok('traag netwerk: het late verse antwoord komt alsnog in de cache',(await cachedCss())==='body{--release:"new-traag"}',String(await cachedCss()));
+  slowMs=0;
 
 }finally{await ctx.close();server.close();try{fs.rmSync(dir,{recursive:true,force:true})}catch{/* tijdelijke map blijft staan */}}
 process.exit(t.summary('sw-update e2e')?0:1);
