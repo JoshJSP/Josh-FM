@@ -24,7 +24,8 @@
     await load('./mair-test-simulator.js','mair-test-simulator-v1');
     await load('./mair-observability.js','mair-observability-v1');
     await load('./mair-audio-unlock-v1.js','mair-audio-unlock-v1');
-    await load('./mair-background-guard.js','mair-background-guard-v1');
+    // Zelfde id als version.js/build7.js: die laden hem al met ?v=, anders kwam hij bij elke start twee keer binnen.
+    await load('./mair-background-guard.js','mair-background-guard-js');
     await load('./mair-diagnostics-hub.js','mair-diagnostics-hub-v1');
     await load('./mair-test-lab.js','mair-test-lab-v1');
   }

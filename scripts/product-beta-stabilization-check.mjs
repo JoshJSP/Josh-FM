@@ -26,7 +26,7 @@ const checks=[
   ['long-session health detects stalls',health.includes('playback-stall')&&health.includes('stalls++')&&health.includes('deviceFlaps')],
   ['beta readiness observes runtime health',beta.includes('JFMBetaStatus')&&beta.includes('failures<5')&&beta.includes('stalls<2')],
   ['beta readiness loaded at runtime',boot.includes("load('./beta-status.js','jfm-beta-status-v8')")],
-  ['DJ/background guard loaded at runtime',boot.includes("load('./mair-dj-v2.js','mair-dj-v2')")&&boot.includes("load('./mair-voice-check.js','mair-voice-check-v1')")&&boot.includes("load('./mair-background-guard.js','mair-background-guard-v1')")],
+  ['DJ/background guard loaded at runtime',boot.includes("load('./mair-dj-v2.js','mair-dj-v2')")&&boot.includes("load('./mair-voice-check.js','mair-voice-check-v1')")&&boot.includes("load('./mair-background-guard.js','mair-background-guard-js')")],
   ['branding is centralized',brand.includes('JFMBrand')&&brand.includes("productName:'MAIR'")&&brandRuntime.includes('JFMBrand')],
   ['visible brand is MAIR',brand.includes("stationName:'MAIR'")&&brand.includes("shortName:'MAIR'")&&brand.includes("logo:'mair-logo.svg'")]
 ];
