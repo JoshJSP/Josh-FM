@@ -24,7 +24,7 @@
   const djOwnsTransport=()=>!!(window.JFMDJAuthoritative?.busy||window.JFMDJTransition?.busy||window.djBusy||truth()?.blocksRecovery?.());
   const backgrounded=()=>document.visibilityState==='hidden'||document.body?.getAttribute('data-mair-background')==='1';
   function showReloadPrompt(){reloadNeedsGesture=true;const artist=$('artist'),play=$('play');if(artist)artist.textContent='Tik op Play om na het vernieuwen verder te luisteren.';if(play)play.setAttribute('aria-label','Hervat MAIR na vernieuwen');info('Tik op Play om MAIR hoorbaar te hervatten.',true)}
-  function clearReloadPrompt(){reloadNeedsGesture=false;try{$('play')?.removeAttribute?.('aria-label')}catch{/* element/listener al weg */}}
+  function clearReloadPrompt(){reloadNeedsGesture=false;try{$('play')?.setAttribute?.('aria-label','Afspelen of pauzeren')}catch{/* element/listener al weg */}}
 
   function activateNow(){try{player()?.activateElement?.()}catch(e){window.MAIRRuntime?.caught?.('playback-primary.activateNow',e)}}
   async function ensurePlayer(){for(let i=0;i<70;i++){const p=player();if(p)return p;await wait(120)}throw Error('MAIRFM-player is nog niet klaar. Koppel Spotify opnieuw of vernieuw de app.')}
