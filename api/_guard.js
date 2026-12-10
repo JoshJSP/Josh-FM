@@ -54,6 +54,26 @@ export async function spotifyUser(req){
   return userAllowed(id);
 }
 
+// Zelfde controle zonder antwoord te sturen: voor routes die een deel van het antwoord
+// (zoals de lestijd in /api/bus) alleen aan Josh mogen geven en de rest aan iedereen.
+export async function aiAuthorized(req){
+  if(!originAllowed(req))return false;
+  return (await spotifyUser(req)).ok;
+}
+
+// Limiet per IP binnen één functie-instance. Dat is geen harde globale grens (elke koude
+// instance begint op nul; daarvoor is de Vercel Firewall-regel), maar het houdt één client
+// tegen die in een lus blijft vragen. x-real-ip zet het platform; zie tts.js.
+const RATE=new Map();
+const clientIp=req=>{const real=String(req.headers?.['x-real-ip']||'').trim();if(real)return real.slice(0,80);const chain=String(req.headers?.['x-forwarded-for']||'').split(',').map(x=>x.trim()).filter(Boolean);return (chain.at(-1)||'unknown').slice(0,80)};
+export function rateLimit(req,res,{name='api',limit=30,windowMs=60000}={}){
+  const key=`${name}:${clientIp(req)}`,now=Date.now(),fresh=(RATE.get(key)||[]).filter(at=>now-at<windowMs);
+  if(fresh.length>=limit){const retry=Math.max(1,Math.ceil((windowMs-(now-fresh[0]))/1000));res.setHeader('Retry-After',String(retry));res.status(429).json({ok:false,error:'rate_limited',detail:`Probeer het over ${retry} seconden opnieuw.`});return false}
+  fresh.push(now);RATE.set(key,fresh);
+  if(RATE.size>512)for(const[k,hits]of RATE)if(!hits.some(at=>now-at<windowMs))RATE.delete(k);
+  return true;
+}
+
 // Geeft true als het verzoek door mag; anders is het antwoord al verstuurd.
 export async function guardAI(req,res){
   if(!originAllowed(req)){res.status(403).json({error:'origin_not_allowed'});return false}

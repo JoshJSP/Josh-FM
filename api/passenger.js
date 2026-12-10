@@ -1,5 +1,6 @@
 import { getCache } from '@vercel/functions';
 import { randomInt } from 'node:crypto';
+import { guardAI, rateLimit } from './_guard.js';
 
 export const config = { regions: ['fra1'] };
 const TTL = 6 * 60 * 60;
@@ -18,6 +19,7 @@ function pruneSearches(s){const cutoff=Date.now()-SEARCH_TTL*1000;s.searches=(s.
 function publicSession(s){return{ok:true,code:s.code,active:!!s.active,createdAt:s.createdAt,expiresAt:s.expiresAt,requestCount:(s.requests||[]).length,pendingCount:(s.requests||[]).filter(x=>x.status==='pending').length}}
 export default async function handler(req,res){
   if(!['GET','POST'].includes(req.method))return json(res,405,{ok:false,error:'Method not allowed'});
+  if(!rateLimit(req,res,{name:'passenger',limit:120}))return;
   const cache=getCache();
   try{
     if(req.method==='GET'){
@@ -31,6 +33,9 @@ export default async function handler(req,res){
     }
     const body=typeof req.body==='string'?JSON.parse(req.body||'{}'):(req.body||{}),action=clean(body.action,30);
     if(action==='create'){
+      // Alleen de host (met eigen Spotify-sessie) maakt sessies; anders kon een script duizenden cache-sessies aanmaken.
+      if(!rateLimit(req,res,{name:'passenger-create',limit:5,windowMs:3600000}))return;
+      if(!await guardAI(req,res))return;
       let c='',tries=0,s=null;do{c=code();s=await read(cache,c);tries++}while(s&&tries<8);
       if(s)return json(res,503,{ok:false,error:'Kon geen sessiecode maken.'});
       const now=Date.now(),hostSecret=secret(),origin=clean(body.origin,240).replace(/\/$/,'');

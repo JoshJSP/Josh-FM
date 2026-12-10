@@ -1,16 +1,17 @@
 {
-  "name": "MAIR — Personal AI Radio",
+  "id": "./",
+  "name": "MAIR — persoonlijke AI-radio",
   "short_name": "MAIR",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#ff633e",
+  "background_color": "#050505",
   "theme_color": "#050505",
   "lang": "nl-NL",
   "description": "MAIR is je persoonlijke AI-radiostation bovenop Spotify.",
   "icons": [
     {"src":"mair-icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
     {"src":"mair-icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"},
-    {"src":"mair-logo.svg?v=20","sizes":"512x512","type":"image/svg+xml","purpose":"any"}
+    {"src":"mair-logo.svg?v=20","sizes":"any","type":"image/svg+xml","purpose":"any"}
   ]
 }

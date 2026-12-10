@@ -33,7 +33,7 @@ html body.mairfm-ux-v1 .mairfm-now .bar>div{background:#fff!important}
 html body.mairfm-ux-v1 .mairfm-now .times{color:rgba(255,255,255,.6)!important}
 html body.mairfm-ux-v1 .mairfm-now .transport{justify-content:center!important;gap:30px!important;margin:18px 0 10px!important}
 html body.mairfm-ux-v1 .mairfm-now .transport .circle{border:0!important;background:rgba(255,255,255,.1)!important;color:#fff!important}
-html body.mairfm-ux-v1 .mairfm-now .transport .circle.play{background:var(--mair-orange)!important;color:#fff!important;box-shadow:0 10px 30px rgba(255,106,0,.35)}
+html body.mairfm-ux-v1 .mairfm-now .transport .circle.play{background:var(--mair-orange)!important;color:#080808!important;box-shadow:0 10px 30px rgba(255,106,0,.35)}
 html body.mairfm-ux-v1 .mairfm-now .mairfm-playback-status{color:rgba(255,255,255,.6)!important}
 /* Meer / Minder van dit: ronde zachte knoppen */
 html body.mairfm-ux-v1 .mairfm-now .mairfm-taste button{border:0!important;border-radius:999px!important;background:rgba(255,255,255,.12)!important;color:#fff!important;min-height:50px!important;font-size:13px!important;font-weight:800!important}

@@ -1,0 +1,48 @@
+# Brillentest MAIRFM, 10-12-2026
+
+Drie reviews naast elkaar (veiligheid, doorspelen, UX/toegankelijkheid/PWA), daarna fixen met tests.
+Branch: `claude/mairfm-brillentest`. Niet gedeployed.
+
+## Opgelost
+
+Doorspelen (belangrijkste):
+- **DJ-stem die op iPhone niet start liet de muziek voorgoed op pauze staan.** `MAIRDJ.busy` bleef aan, dus watchdog en herstel deden niets meer; alleen Volgende hielp. Nu moet de stem binnen 20 s starten en mag hij max 150 s duren, anders afbreken en muziek terug. Nieuwe e2e `djVoiceHangs`: oude code blijft stil op volume 0, nieuwe code speelt door.
+- Herstel (`recover`) kon twee keer tegelijk lopen (watchdog + terug naar de app) en sloeg dan een nummer over dat al weer speelde. Nu één tegelijk.
+- Startjingle die hangt liet het volume op 6% staan. Nu na 20 s terug.
+- Een trage 401 op een oud token gooide een net ververst token weg (extra refresh, refresh-token roteert). Nu alleen als het nog hetzelfde token is.
+- Kapotte `jfm_settings`/`jfm_skips` in localStorage liet de app bij elke start crashen. Nu leeg object.
+
+Overgangen (tweede ronde, op verzoek van Josh). Elk met een e2e die op de oude code faalde, behalve waar vermeld:
+- **Nieuws/ritstart met trage pauze** (`newsSlowPause`): de pauze kwam na 8 s nog binnen, ná het hervatten. Met het scherm uit op iPhone bleef het daarna stil. Nu wacht het hervatten tot de pauze klaar is (max 15 s), en het laatste redmiddel `resume()` heeft ook een tijdsgrens.
+- **Pauze in de app tijdens de DJ** (`djAppPauseDuringBreak`): "MAIR blijft daarna gepauzeerd", maar de watchdog zette de muziek 5 s later weer aan. Nu blijft hij uit.
+- **Pauze vanaf het vergrendelscherm tijdens de DJ** (`djLockPauseDuringBreak`): de DJ zette de muziek na de stem toch weer aan. Nu niet.
+- **Volgende precies bij het einde van een nummer** (`nextAtTrackEnd`): natuurlijke overgang en Volgende gingen allebei door, nummer B werd overgeslagen. Nu wacht Volgende de overgang af en telt die als de skip.
+- **Scherm op slot tijdens het pauzeren voor de DJ** (`djHiddenDuringPause`): kon ik niet laten falen; de test raakt het moment en de muziek herstelt vanzelf. Wel een veilige extra check: na afbreken niet alsnog pauzeren. De test blijft staan als bewaking.
+
+Veiligheid en privacy:
+- `/api/bus?les=1` gaf iedereen de lestijd, dus wanneer Josh bij een vaste halte staat. Nu alleen met eigen Origin en Spotify-sessie.
+- `/api/fact` had geen limiet (MusicBrainz blokkeert boven 1/s). Nu 20/min per IP.
+- `/api/passenger`: sessie maken alleen met Spotify-sessie (5/uur per IP), verder 120/min per IP.
+- Service worker cachete ook andere domeinen, o.a. Overpass-vakken per gereden plek. Nu alleen eigen domein.
+- `.vercelignore`: `docs/`, `release-notes/`, `scripts/`, `test/`, `*.md`, `*.log`, `*.txt` en tooling stonden publiek op het domein (soak-logs met luistergedrag, overdrachten). Nu niet meer.
+
+UX/toegankelijkheid:
+- Vorige/Afspelen/Volgende hebben een naam voor de schermlezer.
+- Eerste bezoek laadde de hele app twee keer (controllerchange zonder eerdere worker).
+- Onboardingtekst werd dubbel voorgelezen (CSS `content` over echte tekst). "Diagnostics" heet nu "Hulp bij verbinden". Contrast van de Premium-notitie en de play-knop beter. Feature-rijen lijken niet meer op knoppen.
+- Manifest: donkere splash in plaats van oranje flits, `id`, Nederlandse naam.
+
+Tests: `npm run predeploy` groen (nieuw: `api-limits`), e2e zie hieronder.
+
+## Josh moet zelf checken (kan ik niet zien)
+
+1. Vercel: staat `MAIR_ALLOWED_SPOTIFY_USERS` ingevuld? Zo niet, dan kan elke Spotify-gebruiker met curl op jouw kosten Claude laten schrijven (o.a. `/api/station-picks`, 6000 tokens per keer). Zet je eigen Spotify-id erin.
+2. Vercel Firewall: dekt de regel "AI-routes rate limit" ook `/api/fact`, `/api/tts`, `/api/station-picks` en `/api/passenger`?
+3. Mapbox: is het token een `pk.`-token met URL-restrictie op het eigen domein?
+4. Luistertest op de iPhone na deploy: DJ-break, uurnieuws, Car Mode. De e2e zegt iets over de aansturing, niet over echte iOS.
+
+## Bewust niet gedaan (wel gevonden)
+
+- Opstarten laadt ~127 JS-bestanden / 1 MB, ook testlab en Car Mode-prototypes. Lazy laden scheelt veel, maar raakt de laadvolgorde: eigen klus.
+- Service worker is network-first voor alles: met slecht bereik in de auto wacht hij tot 10 s per bestand. Cache-first voor statische bestanden is beter, maar raakt het update-mechanisme: eigen klus met de sw-update-e2e erbij.
+- AI-poort faalt open zonder allowlist. Dicht zetten in productie zou de DJ stilzetten als de lijst niet is ingevuld; eerst punt 1 hierboven.

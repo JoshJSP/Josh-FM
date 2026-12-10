@@ -24,7 +24,7 @@
   const djOwnsTransport=()=>!!(window.JFMDJAuthoritative?.busy||window.JFMDJTransition?.busy||window.djBusy||truth()?.blocksRecovery?.());
   const backgrounded=()=>document.visibilityState==='hidden'||document.body?.getAttribute('data-mair-background')==='1';
   function showReloadPrompt(){reloadNeedsGesture=true;const artist=$('artist'),play=$('play');if(artist)artist.textContent='Tik op Play om na het vernieuwen verder te luisteren.';if(play)play.setAttribute('aria-label','Hervat MAIR na vernieuwen');info('Tik op Play om MAIR hoorbaar te hervatten.',true)}
-  function clearReloadPrompt(){reloadNeedsGesture=false;try{$('play')?.removeAttribute?.('aria-label')}catch{/* element/listener al weg */}}
+  function clearReloadPrompt(){reloadNeedsGesture=false;try{$('play')?.setAttribute?.('aria-label','Afspelen of pauzeren')}catch{/* element/listener al weg */}}
 
   function activateNow(){try{player()?.activateElement?.()}catch(e){window.MAIRRuntime?.caught?.('playback-primary.activateNow',e)}}
   async function ensurePlayer(){for(let i=0;i<70;i++){const p=player();if(p)return p;await wait(120)}throw Error('MAIRFM-player is nog niet klaar. Koppel Spotify opnieuw of vernieuw de app.')}
@@ -227,7 +227,7 @@ let volume=(()=>{try{const raw=localStorage.getItem(VOLUME_KEY);if(raw===null||r
     // onbereikbaar zijn en stond hier vóór de eerste play-call; een stille TTS
     // vertraagde daardoor de hele start. Nu vuurt hij los en loopt hij desnoods
     // over de intro heen, met de muziek geduckt zodat hij niet door het nummer heen praat.
-    if($('jingles')?.checked&&typeof speakText==='function'){Promise.resolve().then(async()=>{await wait(700);await djDuck();try{await speakText('MAIRFM. Jouw muziek, jouw radio.',true)}finally{await djUnduck()}}).catch(()=>djUnduck())}
+    if($('jingles')?.checked&&typeof speakText==='function'){Promise.resolve().then(async()=>{await wait(700);await djDuck();try{/* Hangt de stem (iOS play()), dan na 20 s toch terug naar vol volume. */await Promise.race([speakText('MAIRFM. Jouw muziek, jouw radio.',true),wait(20000)])}finally{await djUnduck()}}).catch(()=>djUnduck())}
     info('Muziek wordt gestart…');await disableSpotifyShuffle(id);await api('/me/player/play?device_id='+encodeURIComponent(id),{method:'PUT',body:{uris,position_ms:0}});
     const s=await verify(x=>x.device?.id===id&&x.is_playing&&!!x.item?.id);if(!s)throw Error('Spotify bevestigde het starten niet.');await nudgeSdkPlayback();
     try{session=[];lastTrackId=null;renderHistory();scheduleTalk();startPolling()}catch(e){window.MAIRRuntime?.caught?.('playback-primary.uris',e)};ingest(s,'primary-start');truth()?.setExpectedLive?.(true,'radio-live');recoveryFailures=0;recoveryCooldownUntil=0;info(`MAIRFM is live · ${queue.length} tracks klaar.`);return true
@@ -333,7 +333,11 @@ let volume=(()=>{try{const raw=localStorage.getItem(VOLUME_KEY);if(raw===null||r
   // Door de DJ, niet door de luisteraar (Car Mode ritstart): telt niet als skip en leert dus niets over het afgebroken nummer.
   async function djNext(source='dj-next',uri=''){return withBusy(async()=>{try{markTransitionAction('RECOVERY',{source});if(uri){const{id}=await ensureActive();await playContextDirect(uri,id,source)}else await advance({record:false,source});return true}catch(e){return rememberError(e,'Volgende na DJ mislukt: ')}})}
   async function skip(delta){
-    activateNow();return withBusy(async()=>{
+    activateNow();
+    /* Volgende terwijl het nummer vanzelf afloopt: de natuurlijke overgang en Volgende gingen allebei door en sloegen
+       het volgende nummer over. Wacht de overgang af (max 5 s); is die gelukt, dan is 'niet dit nummer' al gebeurd. */
+    if(delta>0&&endGuardBusy){const t0=Date.now();while(endGuardBusy&&Date.now()-t0<5000)await wait(60);if(Date.now()-lastNaturalAdvanceAt<6000){info('MAIRFM speelt het volgende nummer.');return true}}
+    return withBusy(async()=>{
       try{
         const cause=delta>0?'USER_NEXT':'USER_PREVIOUS';if(window.MAIRDJ?.busy&&typeof window.MAIRDJ?.cancelActive==='function')await window.MAIRDJ.cancelActive(cause);
         if(delta>0){markTransitionAction('NEXT');await advance({record:true,source:'primary-next'});info('MAIRFM speelt.');return true}
@@ -350,11 +354,12 @@ let volume=(()=>{try{const raw=localStorage.getItem(VOLUME_KEY);if(raw===null||r
     })
   }
 
+  let lastNaturalAdvanceAt=0;
   async function handleNaturalEnd(detail={}){
     const endedId=String(detail.trackId||'');if(!endedId||endGuardBusy||lastNaturalEnd===endedId||busy||djOwnsTransport())return false;
     endGuardBusy=true;lastNaturalEnd=endedId;
     try{
-      await wait(120);if(djOwnsTransport())return false;const s=await fastNaturalAdvance(endedId);if(!s)throw Error('Volgende track kon niet snel worden gestart.');recoveries++;recoveryFailures=0;recoveryCooldownUntil=0;info('MAIRFM gaat automatisch door.');
+      await wait(120);if(djOwnsTransport())return false;const s=await fastNaturalAdvance(endedId);if(!s)throw Error('Volgende track kon niet snel worden gestart.');lastNaturalAdvanceAt=Date.now();recoveries++;recoveryFailures=0;recoveryCooldownUntil=0;info('MAIRFM gaat automatisch door.');
       try{window.dispatchEvent(new CustomEvent('jfm:natural-next-ready',{detail:{endedTrackId:endedId,newTrackId:s?.item?.id||'',auto:true,fast:true}}))}catch{/* event-listener gooide: onschuldig */};return true
     }catch(e){return rememberError(e,'Automatisch doorgaan mislukt: ')}finally{endGuardBusy=false;setTimeout(()=>{if(lastNaturalEnd===endedId)lastNaturalEnd=''},1800)}
   }
@@ -394,7 +399,10 @@ let volume=(()=>{try{const raw=localStorage.getItem(VOLUME_KEY);if(raw===null||r
   }
 
   async function playUri(uri){activateNow();if(!uri)return resume();return withBusy(async()=>{let actionId='';try{actionId=markTransitionAction('STATION_CHANGE',{expectedTrackId:String(uri).split(':').pop(),source:'playback-primary-play-uri'});const{id}=await ensureActive();await playContextDirect(uri,id,'primary-uri');recoveryFailures=0;recoveryCooldownUntil=0;return true}catch(e){window.MAIRTransitionController?.cancel?.(actionId,'play-uri-failed');return rememberError(e,'Track starten mislukt: ')}})}
-  async function recover(reason='watchdog'){if((backgrounded()&&reason!=='device-rebuilt')||reloadNeedsGesture)return false;if(Date.now()<recoveryCooldownUntil||busy||endGuardBusy||djOwnsTransport())return false;const t=truth()?.get?.();if(!t?.expectedLive)return false;const reloadPending=!!reloadIntent,forceSync=/^(foreground-return|pageshow|visible|online|device-rebuilt)$/.test(String(reason));if(!reloadPending&&!forceSync&&truth()?.shouldRecover&&!truth().shouldRecover())return !!t.isPlaying;try{const{state:s}=reloadPending?await restoreReloadPlayback():await ensureActive({preserve:true});if(djOwnsTransport())return false;const ended=endedPlayback(s,t);if(ended)return handleNaturalEnd({...ended,source:`${ended.source}:${reason}`});if(s?.is_playing){ingest(s,reloadPending?'primary-reload-restored':'primary-recovery-already');recoveryFailures=0;recoveryCooldownUntil=0;return true}if(djOwnsTransport())return false;const stuckId=String(s?.item?.id||t.trackId||''),attempts=noteResumeAttempt(stuckId);const ok=await resume();if(ok){resumeGuardTrackId='';resumeGuardAttempts=0;recoveryFailures=0;recoveryCooldownUntil=0;recoveries++;info('Spotify-verbinding hersteld.');return true}/* Hervatten hielp niet. Na RESUME_GUARD_LIMIT pogingen op dezelfde track mag de radio exact een keer gecontroleerd doorgaan, nooit twee keer voor hetzelfde nummer. */if(stuckId&&attempts>=RESUME_GUARD_LIMIT&&resumeGuardAdvancedId!==stuckId&&!djOwnsTransport()){resumeGuardAdvancedId=stuckId;resumeGuardTrackId='';resumeGuardAttempts=0;info('Hetzelfde nummer bleef hangen. MAIR gaat een keer verder.');const advanced=await advance({record:false,source:'primary-resume-guard:'+reason});if(advanced){resumeGuardAdvances++;recoveries++;recoveryFailures=0;recoveryCooldownUntil=0;return true}}return ok}catch(e){if(e?.code==='RELOAD_GESTURE')return false;recoveryFailures++;if(recoveryFailures>=3){recoveryCooldownUntil=Date.now()+30000;recoveryFailures=0;info('Spotify-herstel wacht 30 seconden na meerdere fouten.',true)}return rememberError(e,'Playback-herstel mislukt: ')}}
+  /* Eén herstel tegelijk: watchdog en foreground-return liepen samen, telden elk een hervatpoging en sloegen zo een nummer over dat al weer speelde. */
+  let recoverP=null;
+  function recover(reason='watchdog'){if(recoverP)return recoverP;recoverP=recoverOnce(reason).finally(()=>{recoverP=null});return recoverP}
+  async function recoverOnce(reason='watchdog'){if((backgrounded()&&reason!=='device-rebuilt')||reloadNeedsGesture)return false;if(Date.now()<recoveryCooldownUntil||busy||endGuardBusy||djOwnsTransport())return false;const t=truth()?.get?.();if(!t?.expectedLive)return false;const reloadPending=!!reloadIntent,forceSync=/^(foreground-return|pageshow|visible|online|device-rebuilt)$/.test(String(reason));if(!reloadPending&&!forceSync&&truth()?.shouldRecover&&!truth().shouldRecover())return !!t.isPlaying;try{const{state:s}=reloadPending?await restoreReloadPlayback():await ensureActive({preserve:true});if(djOwnsTransport())return false;const ended=endedPlayback(s,t);if(ended)return handleNaturalEnd({...ended,source:`${ended.source}:${reason}`});if(s?.is_playing){ingest(s,reloadPending?'primary-reload-restored':'primary-recovery-already');recoveryFailures=0;recoveryCooldownUntil=0;return true}if(djOwnsTransport())return false;const stuckId=String(s?.item?.id||t.trackId||''),attempts=noteResumeAttempt(stuckId);const ok=await resume();if(ok){resumeGuardTrackId='';resumeGuardAttempts=0;recoveryFailures=0;recoveryCooldownUntil=0;recoveries++;info('Spotify-verbinding hersteld.');return true}/* Hervatten hielp niet. Na RESUME_GUARD_LIMIT pogingen op dezelfde track mag de radio exact een keer gecontroleerd doorgaan, nooit twee keer voor hetzelfde nummer. */if(stuckId&&attempts>=RESUME_GUARD_LIMIT&&resumeGuardAdvancedId!==stuckId&&!djOwnsTransport()){resumeGuardAdvancedId=stuckId;resumeGuardTrackId='';resumeGuardAttempts=0;info('Hetzelfde nummer bleef hangen. MAIR gaat een keer verder.');const advanced=await advance({record:false,source:'primary-resume-guard:'+reason});if(advanced){resumeGuardAdvances++;recoveries++;recoveryFailures=0;recoveryCooldownUntil=0;return true}}return ok}catch(e){if(e?.code==='RELOAD_GESTURE')return false;recoveryFailures++;if(recoveryFailures>=3){recoveryCooldownUntil=Date.now()+30000;recoveryFailures=0;info('Spotify-herstel wacht 30 seconden na meerdere fouten.',true)}return rememberError(e,'Playback-herstel mislukt: ')}}
 
   function actionFor(id){return id==='start'?start:id==='play'?playPause:id==='next'?()=>skip(1):id==='prev'?()=>skip(-1):null}
   function controlsOwned(){return['start','play','next','prev'].every(id=>$(id)?.dataset?.jfmOwner==='primary')}

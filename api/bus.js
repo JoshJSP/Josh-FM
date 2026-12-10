@@ -1,4 +1,5 @@
 // Busradio: dunne proxy naar Transitous (MOTIS). Alleen ritten met lijn 500 en 502.
+import { aiAuthorized } from './_guard.js';
 export const config = { regions: ['fra1'] };
 const BASE = 'https://api.transitous.org/api/v1';
 const UA = { 'User-Agent': 'MAIRFM/1.0', Accept: 'application/json' };
@@ -62,7 +63,9 @@ export default async function handler(req, res) {
     if (!r) return json(res, 400, { ok: false, error: 'dir moet heen of terug zijn.' });
     const t = req.query?.time ? new Date(String(req.query.time)) : new Date();
     if (isNaN(t)) return json(res, 400, { ok: false, error: 'Ongeldige tijd.' });
-    const wantLes = dir === 'heen' && req.query?.les === '1';
+    // De lestijd zegt wanneer Josh bij een vaste halte staat. Alleen met eigen Origin en een toegestane
+    // Spotify-sessie; anderen krijgen gewoon de bustijden zonder advies.
+    const wantLes = dir === 'heen' && req.query?.les === '1' && await aiAuthorized(req).catch(() => false);
     // Rooster mag nooit de bustijden breken: faalt het, dan gewoon zonder advies.
     const lesP = wantLes ? lesAdvies(Date.now()).catch(() => null) : Promise.resolve(null);
     let list = await plan(r, t, '&searchWindow=7200');

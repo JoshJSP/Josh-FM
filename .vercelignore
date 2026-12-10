@@ -21,3 +21,19 @@ capacitor.config.json
 Payload/
 *.xcarchive
 *.ipa
+
+# Interne documenten, tests en tooling: niet publiek op het domein zetten.
+# Zonder buildstap serveert Vercel de hele repo-root als statische bestanden, dus
+# zonder deze regels stonden soak-logs (luistergedrag), overdrachten en notities
+# gewoon op https://<domein>/docs/... . De app laadt niets hieronder.
+docs/
+release-notes/
+scripts/
+test/
+piper-server/
+.github/
+Dockerfile
+.env.example
+*.md
+*.log
+*.txt
