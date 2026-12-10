@@ -1,7 +1,7 @@
 # Brillentest MAIRFM, 10-12-2026
 
 Drie reviews naast elkaar (veiligheid, doorspelen, UX/toegankelijkheid/PWA), daarna fixen met tests.
-Branch: `claude/mairfm-brillentest`. Niet gedeployed.
+Gedeployed via PR #118, #119 en #120 (zie onderaan).
 
 ## Opgelost
 
@@ -44,5 +44,14 @@ Tests: `npm run predeploy` groen (nieuw: `api-limits`), e2e zie hieronder.
 ## Bewust niet gedaan (wel gevonden)
 
 - Opstarten laadt ~127 JS-bestanden / 1 MB, ook testlab en Car Mode-prototypes. Lazy laden scheelt veel, maar raakt de laadvolgorde: eigen klus.
-- Service worker is network-first voor alles: met slecht bereik in de auto wacht hij tot 10 s per bestand. Cache-first voor statische bestanden is beter, maar raakt het update-mechanisme: eigen klus met de sw-update-e2e erbij.
 - AI-poort faalt open zonder allowlist. Dicht zetten in productie zou de DJ stilzetten als de lijst niet is ingevuld; eerst punt 1 hierboven.
+
+## Ronde 2 en 3 (zelfde dag)
+
+- #119: service worker valt bij slecht bereik na 2,5 s (pagina 4 s) terug op de cache, was 10 s per bestand. Bewust geen volledige cache-first: dan kunnen oude en nieuwe bestanden door elkaar komen als een release niet wordt opgehoogd. Verder maskable icoon, passagierspagina offline, background-guard niet dubbel laden.
+- #120: tijdsgrens geldt ook voor het lezen van een antwoord (Spotify, DJ-tekst, DJ-stem); passagiersgeheim als header in plaats van in de URL.
+- Testlab/simulator lui laden: niet gedaan. Ze tekenen hun kaart bij het opstarten in Diagnose; de winst (26 KB, al gecachet) weegt niet op tegen het risico.
+
+## Terugdraaien
+
+Vercel → josh-fm → Deployments → de vorige productiedeploy "Promote to Production". Of op main `git revert -m 1 <merge-commit>` van de PR die het probleem gaf.

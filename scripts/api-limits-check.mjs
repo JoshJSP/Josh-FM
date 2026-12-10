@@ -30,5 +30,9 @@ let pass=0;const ok=(c,m)=>{assert.ok(c,m);pass++;console.log('PASS',m)};
   ok(b.out.status===200&&b.out.body?.code&&b.out.body?.hostSecret,'passenger: create met sessie werkt');
   const g=mk();await mod.default({method:'GET',headers:{'x-real-ip':'20.0.0.3'},query:{code:b.out.body.code}},g.res);
   ok(g.out.status===200&&!g.out.body.hostSecret&&!g.out.body.requests,'passenger: gast leest sessie zonder sessie-token, zonder host-gegevens');
+  const hh=mk();await mod.default({method:'GET',headers:{'x-real-ip':'20.0.0.4','x-mair-host-secret':b.out.body.hostSecret},query:{code:b.out.body.code}},hh.res);
+  ok(hh.out.status===200&&Array.isArray(hh.out.body.requests),'passenger: host leest verzoeken met het geheim in een header');
+  const hq=mk();await mod.default({method:'GET',headers:{'x-real-ip':'20.0.0.5'},query:{code:b.out.body.code,hostSecret:b.out.body.hostSecret}},hq.res);
+  ok(hq.out.status===200&&Array.isArray(hq.out.body.requests),'passenger: oude client met geheim in de query werkt nog');
  }}
 console.log(`MAIR API-limieten: ${pass} PASS`);

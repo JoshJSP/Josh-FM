@@ -180,6 +180,25 @@ async function scenarioNextAtTrackEnd(){
   }finally{await h.close()}
 }
 
+// Brillentest ronde 3: een antwoord waarvan de inhoud nooit aankomt (slecht bereik) hing zonder tijdsgrens:
+// de grens stopte zodra de headers binnen waren.
+async function scenarioStalledBody(){
+  const h=await launch({trackMs:40000});
+  try{
+    await startStation(h);
+    const stalled=()=>new Response(new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('{"text":'))}}),{status:200,headers:{'content-type':'application/json'}});
+    const spotify=await h.page.evaluate(async src=>{const mk=eval(src),orig=window.fetch;window.fetch=async()=>mk();const t0=Date.now();try{const r=await timedFetch('https://api.spotify.com/v1/me/player',{},800);await r.json();return{ok:true,ms:Date.now()-t0}}catch(e){return{ok:false,ms:Date.now()-t0,msg:String(e?.message||e)}}finally{window.fetch=orig}},String(stalled));
+    c.ok('hangende body (Spotify): fout binnen de tijdsgrens',spotify.ok===false&&spotify.ms<2500,JSON.stringify(spotify));
+    await h.page.evaluate(src=>{const mk=eval(src),orig=window.fetch;window.fetch=(u,...a)=>String(u?.url||u).includes('/api/dj-writer')?Promise.resolve(mk()):orig(u,...a)},String(stalled));
+    await h.page.evaluate(()=>window.MAIRDJ.armManual());
+    await sleep(22000);
+    const dj=await h.page.evaluate(()=>{const s=window.MAIRDJ.state();return{phase:s.phase,preparing:!!s.preparing,error:String(s.error||s.lastMissReason||'').slice(0,160)}}),st=await mock(h.page);
+    c.ok('hangende body (DJ-tekst): voorbereiding blijft niet hangen',dj.phase!=='PREPARING'&&!dj.preparing,JSON.stringify(dj));
+    c.ok('hangende body: muziek speelt door',st.playing===true,JSON.stringify(st));
+    noErrors('hangende body: geen page errors',h);
+  }finally{await h.close()}
+}
+
 async function scenarioSkipDuringBreak(){
   const h=await launch({trackMs:16000});
   try{
@@ -945,7 +964,7 @@ async function scenarioNewsVoiceNotReady(){
   }finally{await h.close()}
 }
 
- const scenarios={newsHour:scenarioNewsHour,newsVoiceHangs:scenarioNewsVoiceHangs,newsSlowPause:scenarioNewsSlowPause,newsJingleHangs:scenarioNewsJingleHangs,newsIosHidden:scenarioNewsIosHidden,newsVoiceNotReady:scenarioNewsVoiceNotReady,newsGuardBackoff:scenarioNewsGuardBackoff,newsScreenOff:scenarioNewsScreenOff,newsScreenOffRefused:scenarioNewsScreenOffRefused,newsScreenOffInterrupt:scenarioNewsScreenOffInterrupt,learnBan:scenarioLearnBan,learnLove:scenarioLearnLove,learnManyBans:scenarioLearnManyBans,studyStation:scenarioStudyStation,rateLimitBackoff:scenarioRateLimitBackoff,backgroundNativeMusicFirst:scenarioBackgroundNativeMusicFirst,nativeSession:scenarioNativeSession,sessionReopen:scenarioSessionReopen,sessionNetworkError:scenarioSessionNetworkError,sessionInvalidGrant:scenarioSessionInvalidGrant,sessionOtherTab:scenarioSessionOtherTab,aiPicksSwitch:scenarioAiPicksSwitch,requestUi:scenarioRequestUi,iosVoiceVolume:scenarioIosVoiceVolume,regressions:scenarioRegressions,reload:scenarioReload,skipThenBreak:scenarioSkipThenBreak,hidden:scenarioHidden,soak:scenarioSoak,request:scenarioRequest,tokenRefresh:scenarioTokenRefresh,start:scenarioStart,djBreak:scenarioDjBreak,writerDown:scenarioWriterDown,ttsDown:scenarioTtsDown,djVoiceHangs:scenarioDjVoiceHangs,nextAtTrackEnd:scenarioNextAtTrackEnd,djHiddenDuringPause:scenarioDjHiddenDuringPause,djAppPauseDuringBreak:scenarioDjAppPauseDuringBreak,djLockPauseDuringBreak:scenarioDjLockPauseDuringBreak,skipDuringBreak:scenarioSkipDuringBreak,deviceLoss:scenarioDeviceLoss,bgDeviceRebuild:scenarioBgDeviceRebuild,bgDeviceGone:scenarioBgDeviceGone,bgOtherDevice:scenarioBgOtherDevice,rateLimit:scenarioRateLimit,sleepTimer:scenarioSleepTimer};
+ const scenarios={newsHour:scenarioNewsHour,newsVoiceHangs:scenarioNewsVoiceHangs,newsSlowPause:scenarioNewsSlowPause,newsJingleHangs:scenarioNewsJingleHangs,newsIosHidden:scenarioNewsIosHidden,newsVoiceNotReady:scenarioNewsVoiceNotReady,newsGuardBackoff:scenarioNewsGuardBackoff,newsScreenOff:scenarioNewsScreenOff,newsScreenOffRefused:scenarioNewsScreenOffRefused,newsScreenOffInterrupt:scenarioNewsScreenOffInterrupt,learnBan:scenarioLearnBan,learnLove:scenarioLearnLove,learnManyBans:scenarioLearnManyBans,studyStation:scenarioStudyStation,rateLimitBackoff:scenarioRateLimitBackoff,backgroundNativeMusicFirst:scenarioBackgroundNativeMusicFirst,nativeSession:scenarioNativeSession,sessionReopen:scenarioSessionReopen,sessionNetworkError:scenarioSessionNetworkError,sessionInvalidGrant:scenarioSessionInvalidGrant,sessionOtherTab:scenarioSessionOtherTab,aiPicksSwitch:scenarioAiPicksSwitch,requestUi:scenarioRequestUi,iosVoiceVolume:scenarioIosVoiceVolume,regressions:scenarioRegressions,reload:scenarioReload,skipThenBreak:scenarioSkipThenBreak,hidden:scenarioHidden,soak:scenarioSoak,request:scenarioRequest,tokenRefresh:scenarioTokenRefresh,start:scenarioStart,djBreak:scenarioDjBreak,writerDown:scenarioWriterDown,ttsDown:scenarioTtsDown,djVoiceHangs:scenarioDjVoiceHangs,stalledBody:scenarioStalledBody,nextAtTrackEnd:scenarioNextAtTrackEnd,djHiddenDuringPause:scenarioDjHiddenDuringPause,djAppPauseDuringBreak:scenarioDjAppPauseDuringBreak,djLockPauseDuringBreak:scenarioDjLockPauseDuringBreak,skipDuringBreak:scenarioSkipDuringBreak,deviceLoss:scenarioDeviceLoss,bgDeviceRebuild:scenarioBgDeviceRebuild,bgDeviceGone:scenarioBgDeviceGone,bgOtherDevice:scenarioBgOtherDevice,rateLimit:scenarioRateLimit,sleepTimer:scenarioSleepTimer};
 // iOS verbreekt de Web Playback SDK met het scherm uit of bij een netwerkwissel; de app krijgt alleen not_ready.
 // Voor de fix bleef het daarna stil tot je de app weer opende (recover weigerde in de achtergrond, niets bouwde het device opnieuw).
 const hide=(page,v)=>page.evaluate(x=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>x});Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>x?'hidden':'visible'});document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event(x?'pagehide':'pageshow'))},v);

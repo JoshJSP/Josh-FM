@@ -23,7 +23,7 @@ export default async function handler(req,res){
   const cache=getCache();
   try{
     if(req.method==='GET'){
-      const c=clean(req.query?.code,12).toUpperCase(),host=clean(req.query?.hostSecret,180),searchId=clean(req.query?.searchId,80);
+      const c=clean(req.query?.code,12).toUpperCase(),host=clean(req.headers?.['x-mair-host-secret']||req.query?.hostSecret,180)/* header: het geheim hoort niet in de URL (Vercel-logs). Query blijft voor oude clients. */,searchId=clean(req.query?.searchId,80);
       if(!c)return json(res,400,{ok:false,error:'Sessiecode ontbreekt.'});
       const s=await read(cache,c);if(!s||Date.now()>Number(s.expiresAt||0))return json(res,404,{ok:false,error:'Sessie niet gevonden of verlopen.'});
       pruneSearches(s);
