@@ -50,6 +50,7 @@ Tests: `npm run predeploy` groen (nieuw: `api-limits`), e2e zie hieronder.
 
 - #119: service worker valt bij slecht bereik na 2,5 s (pagina 4 s) terug op de cache, was 10 s per bestand. Bewust geen volledige cache-first: dan kunnen oude en nieuwe bestanden door elkaar komen als een release niet wordt opgehoogd. Verder maskable icoon, passagierspagina offline, background-guard niet dubbel laden.
 - #120: tijdsgrens geldt ook voor het lezen van een antwoord (Spotify, DJ-tekst, DJ-stem); passagiersgeheim als header in plaats van in de URL.
+- Ronde 4: albumhoes die niet laadt (tunnel, CDN-hik) toont nu het MAIR-logo in plaats van een leeg vlak; de hoes-link heeft een naam voor de schermlezer en geen `#`-link meer zonder nummer. Getest: netwerk 60 s weg tijdens het spelen. De app speelt door, maakt geen foutenstorm (~1,5 Spotify-call/s) en herstelt zelf. Daar hoefde niets aan.
 - Testlab/simulator lui laden: niet gedaan. Ze tekenen hun kaart bij het opstarten in Diagnose; de winst (26 KB, al gecachet) weegt niet op tegen het risico.
 
 ## Terugdraaien

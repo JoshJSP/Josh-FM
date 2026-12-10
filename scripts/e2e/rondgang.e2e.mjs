@@ -15,6 +15,16 @@ const {page}=h;
 try{
   await boot(h);await shot(page,'1-radio-leeg');
   ok('start: geen rare tekst op Radio',!(await junk(page)).length,JSON.stringify(await junk(page)));
+  // Hoes die niet laadt (tunnel, CDN-hik): logo in plaats van een leeg vlak, ook na de volgende tik; een goede hoes daarna komt gewoon terug.
+  const art=()=>page.evaluate(()=>({img:!document.getElementById('artImg').classList.contains('hidden'),logo:!document.getElementById('artFallback').classList.contains('hidden'),label:document.getElementById('spotifyLink').getAttribute('aria-label'),href:document.getElementById('spotifyLink').getAttribute('href')}));
+  const fake=(url,link)=>page.evaluate(([url,link])=>window.renderPlayback({item:{name:'Hoestest',artists:[{name:'MAIR'}],album:{images:[{url}]},external_urls:link?{spotify:link}:{},duration_ms:60000},progress_ms:1000,is_playing:false}),[url,link]);
+  await fake('https://mair.test/kapotte-hoes.jpg','https://open.spotify.com/track/hoestest');await sleep(600);
+  let a1=await art();ok('hoes kapot: logo zichtbaar, geen leeg vlak',a1.logo&&!a1.img,JSON.stringify(a1));
+  ok('hoes-link: naam voor de schermlezer',a1.label==='Open Hoestest in Spotify'&&/open\.spotify\.com/.test(a1.href||''),JSON.stringify(a1));
+  await fake('https://mair.test/kapotte-hoes.jpg','https://open.spotify.com/track/hoestest');a1=await art();
+  ok('hoes kapot: volgende tik knippert niet terug',a1.logo&&!a1.img,JSON.stringify(a1));
+  await fake('data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7','');await sleep(300);a1=await art();
+  ok('goede hoes daarna: hoes terug, link zonder href',a1.img&&!a1.logo&&a1.href===null,JSON.stringify(a1));
   await tab(page,'Stations');await shot(page,'2-stations');
   ok('stations: geen rare tekst',!(await junk(page)).length,JSON.stringify(await junk(page)));
   const stations=page.locator('[data-mair-station]').locator('visible=true');

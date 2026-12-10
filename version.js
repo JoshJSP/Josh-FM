@@ -1,6 +1,6 @@
 // MAIR release metadata and cache/build reconciliation.
 window.JFM_RELEASE={version:'2.0.0-beta.9',displayVersion:'2b.0.9',build:'unknown',asset:'81',localCache:'unknown',serverCache:'unknown',updateAvailable:false};
-window.JFM_ASSET_VERSION='84';
+window.JFM_ASSET_VERSION='85';
 (()=>{
   function addStyle(id,src){if(document.getElementById(id))return;const l=document.createElement('link');l.id=id;l.rel='stylesheet';l.href=src;document.head.appendChild(l)}
   function ensureAppleIcon(){let l=document.querySelector('link[rel="apple-touch-icon"]');if(!l){l=document.createElement('link');l.rel='apple-touch-icon';document.head.appendChild(l)}l.href='./apple-touch-icon.png?v=2';l.sizes='180x180'}
@@ -11,9 +11,9 @@ window.JFM_ASSET_VERSION='84';
     setTimeout(ensureAppleIcon,3000);
     addStyle('mair-foundation-css','./mair-foundation.css');
     addStyle('mair-radio-home-css','./mair-radio-home.css');
-    addStyle('mair-station-art-css','./mair-station-art.css?v=84');
-    addStyle('mair-request-layer-fix-css','./request-layer-fix.css?v=84');
-    addStyle('mair-personalization-css','./mair-ux-v1.css?v=84');
+    addStyle('mair-station-art-css','./mair-station-art.css?v=85');
+    addStyle('mair-request-layer-fix-css','./request-layer-fix.css?v=85');
+    addStyle('mair-personalization-css','./mair-ux-v1.css?v=85');
     addSyncScript('mair-radio-sequencer-js','./mair-radio-sequencer.js');
     addSyncScript('mair-dj-profile-polish-js','./mair-dj-profile-polish.js');
     addSyncScript('mair-dj-memory-js','./dj-memory.js');
@@ -24,13 +24,13 @@ window.JFM_ASSET_VERSION='84';
     addSyncScript('mair-news-bulletin-js','./mair-news-bulletin.js');
     addSyncScript('mair-car-ride-dj-js','./mair-car-ride-dj.js');
     addSyncScript('mair-reload-audibility-js','./mair-reload-audibility.js');
-    addSyncScript('mair-background-guard-js','./mair-background-guard.js?v=84');
+    addSyncScript('mair-background-guard-js','./mair-background-guard.js?v=85');
     addSyncScript('mair-voice-lab-js','./mair-voice-lab.js');
     addSyncScript('mair-soak-monitor-js','./mair-soak-monitor.js');
     addSyncScript('mair-station-director-js','./mair-station-director.js');
     addSyncScript('mair-sleep-js','./mair-sleep.js');
-    addSyncScript('mair-modes-js','./mair-modes.js?v=84');
-    addSyncScript('mair-my-mair-js','./mair-my-mair.js?v=84');
+    addSyncScript('mair-modes-js','./mair-modes.js?v=85');
+    addSyncScript('mair-my-mair-js','./mair-my-mair.js?v=85');
   }
   loadMairUI();
   // 'Stop na dit nummer' werd hier bij elke start onvoorwaardelijk gewist, waardoor de
