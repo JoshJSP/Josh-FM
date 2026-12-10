@@ -50,6 +50,8 @@ window.fetch=async function(input,init){
   if(p==='/me/player'&&method==='PUT'){S.active=true;if(body?.play)S.playing=true;if(S.playing){setPos(position());schedule()}emit();return empty()}
   // __mock.playLagMs: Spotify Connect neemt de opdracht aan (204) en het toestel speelt pas later (de Spotify-app op de iPhone laadt eerst).
   if(p==='/me/player/play'){if(S.playLagMs){S.lagged=(S.lagged||0)+1;setTimeout(()=>startPlay(body,q),S.playLagMs)}else startPlay(body,q);return empty()}
+  // __mock.apiPauseDelayMs: de pauze-opdracht via de Web API komt traag aan (half dood netwerk).
+  if(p==='/me/player/pause'&&S.apiPauseDelayMs)await new Promise(r=>setTimeout(r,S.apiPauseDelayMs));
   if(p==='/me/player/pause'){setPos(position());S.playing=false;clearTimeout(timer);emit();return empty()}
   if(p==='/me/player/next'){advance();return empty()}
   if(p==='/me/player/previous'){if(position()>3000||S.idx===0){setPos(0)}else S.idx--;S.playing=true;schedule();emit();return empty()}
@@ -80,7 +82,8 @@ class Player{
   async getCurrentState(){return sdkState()}
   async setVolume(v){if(S.failVolume>0){S.failVolume--;throw new Error('mock: setVolume mislukt')}S.volume=v;(S.volLog=S.volLog||[]).push([Date.now(),Math.round(v*100)/100])}
   async getVolume(){return S.volume}
-  async pause(){setPos(position());S.playing=false;clearTimeout(timer);emit()}
+  // __mock.sdkPauseHang: de SDK-pauze komt nooit terug (iOS, half dode verbinding).
+  async pause(){if(S.sdkPauseHang)return new Promise(()=>{});if(S.sdkPauseDelayMs)await new Promise(r=>setTimeout(r,S.sdkPauseDelayMs));setPos(position());S.playing=false;clearTimeout(timer);emit()}
   async resume(){S.playing=true;setPos(S.pos);schedule();emit()}
   async togglePlay(){return S.playing?this.pause():this.resume()}
   async seek(p){setPos(p);schedule();emit()}

@@ -103,6 +103,83 @@ async function scenarioTtsDown(){
   }finally{await h.close()}
 }
 
+// Brillentest 10-12-2026: een DJ-stem waarvan play() nooit terugkomt (iOS) liet de muziek voorgoed op pauze staan,
+// MAIRDJ.busy bleef aan en blokkeerde elk herstel. Nu: stem moet binnen 20 s starten, anders muziek terug.
+async function scenarioDjVoiceHangs(){
+  const h=await launch({trackMs:40000});
+  try{
+    await startStation(h);
+    await h.page.evaluate(()=>{window.speakText=()=>new Promise(()=>{})});
+    await h.page.evaluate(()=>window.MAIRDJ.armManual());
+    await h.page.evaluate(()=>window.__mock.finishTrack(2500));
+    await until(h.page,()=>window.__mock.state().playing===false,null,20000,'break pauzeert de muziek');
+    await sleep(26000);
+    const st=await mock(h.page),dj=await h.page.evaluate(()=>({busy:!!window.MAIRDJ.state().busy,log:JSON.stringify(window.MAIRRuntime?.errorLog?.()||[]).slice(-2000)}));
+    c.ok('DJ-stem hangt: muziek speelt weer',st.playing===true,JSON.stringify(st));
+    c.ok('DJ-stem hangt: DJ niet meer bezig (herstel niet geblokkeerd)',dj.busy===false,JSON.stringify(dj).slice(0,300));
+    c.ok('DJ-stem hangt: volume niet blijven hangen',Math.abs(st.volume-0.5)<0.02,'volume '+st.volume);
+    noErrors('DJ-stem hangt: geen page errors',h);
+  }finally{await h.close()}
+}
+
+// Brillentest 10-12-2026, overgangsbugs. Elk scenario faalde op de code van voor de fix.
+async function djBreakWith(name,inPage,{trackMs=40000}={}){
+  const h=await launch({trackMs});
+  try{
+    await startStation(h);
+    await h.page.evaluate(()=>window.MAIRDJ.armManual());
+    await h.page.evaluate(inPage);
+    await h.page.evaluate(()=>window.__mock.finishTrack(2500));
+    await until(h.page,()=>{const t=window.MAIRDJ.state().terminalBreaks||[];return t.length&&!window.MAIRDJ.state().busy},null,60000,name+': break afgerond');
+    await sleep(12000);
+    return h;
+  }catch(e){await h.close();throw e}
+}
+// Scherm op slot precies terwijl de DJ de muziek pauzeert: de guard 'hervatte' muziek die nog speelde, daarna landde de pauze
+// en air() hervatte niet omdat de break als gebruikersactie was afgebroken. Stil tot het scherm weer aan ging.
+async function scenarioDjHiddenDuringPause(){
+  const h=await djBreakWith('scherm uit tijdens DJ-pauze',()=>{window.__mock.sdkPauseDelayMs=1500;let done=false;const i=setInterval(()=>{if(done)return;const ph=window.MAIRDJ.state().phase;if(ph==='HANDOFF'&&window.__mock.state().volume===0){done=true;clearInterval(i);Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'});document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('pagehide'))}},20);setTimeout(()=>clearInterval(i),60000)});
+  try{
+    const st=await mock(h.page);
+    c.ok('scherm uit tijdens DJ-pauze: muziek speelt (in de achtergrond)',st.playing===true,JSON.stringify(st));
+    noErrors('scherm uit tijdens DJ-pauze: geen page errors',h);
+  }finally{await h.close()}
+}
+// Play/Pauze in de app terwijl de DJ praat: "MAIR blijft daarna gepauzeerd", maar de watchdog zette de muziek 5 s later weer aan.
+async function scenarioDjAppPauseDuringBreak(){
+  const h=await djBreakWith('pauze in app tijdens DJ',()=>{let done=false;const i=setInterval(()=>{if(!done&&window.MAIRDJ.state().phase==='SPEAKING'){done=true;clearInterval(i);document.getElementById('play').click()}},30);setTimeout(()=>clearInterval(i),60000)});
+  try{
+    const st=await mock(h.page);
+    c.ok('pauze in app tijdens DJ: blijft gepauzeerd na de break',st.playing===false,JSON.stringify(st));
+    noErrors('pauze in app tijdens DJ: geen page errors',h);
+  }finally{await h.close()}
+}
+// Pauze vanaf het vergrendelscherm terwijl de DJ praat: air() zette de muziek daarna toch weer aan.
+async function scenarioDjLockPauseDuringBreak(){
+  const h=await djBreakWith('pauze vergrendelscherm tijdens DJ',()=>{let done=false;const i=setInterval(()=>{if(!done&&window.MAIRDJ.state().phase==='SPEAKING'){done=true;clearInterval(i);window.JFMPlayback.pause()}},30);setTimeout(()=>clearInterval(i),60000)});
+  try{
+    const st=await mock(h.page);
+    c.ok('pauze vergrendelscherm tijdens DJ: blijft gepauzeerd',st.playing===false,JSON.stringify(st));
+    noErrors('pauze vergrendelscherm tijdens DJ: geen page errors',h);
+  }finally{await h.close()}
+}
+
+// Volgende precies terwijl het nummer vanzelf afloopt: natuurlijke overgang en Volgende gingen allebei door, zodat het
+// volgende nummer (B) werd overgeslagen. Volgende tijdens het aflopen van A betekent: niet A, dus B.
+async function scenarioNextAtTrackEnd(){
+  const h=await launch({trackMs:40000});
+  try{
+    await startStation(h);
+    await h.page.evaluate(()=>{window.__nextClicked=false;const i=setInterval(()=>{if(!window.__nextClicked&&window.JFMPlayback?.health?.endGuardBusy){window.__nextClicked=true;clearInterval(i);document.getElementById('next').click()}},5);setTimeout(()=>clearInterval(i),30000)});
+    await h.page.evaluate(()=>window.__mock.finishTrack(1500));
+    await until(h.page,()=>window.__nextClicked===true,null,15000,'Volgende tijdens het aflopen');
+    await sleep(6000);
+    const st=await mock(h.page);
+    c.ok('Volgende bij trackeinde: speelt B, slaat niets extra over',st.playing===true&&st.idx===1,JSON.stringify(st));
+    noErrors('Volgende bij trackeinde: geen page errors',h);
+  }finally{await h.close()}
+}
+
 async function scenarioSkipDuringBreak(){
   const h=await launch({trackMs:16000});
   try{
@@ -817,6 +894,18 @@ async function newsHangCase(name,T,hang,{ios=false,hidden=false}={}){
   }catch(e){await h.close();throw e}
 }
 const longestSilence=pb=>{let run=0,max=0;for(const p of pb){run=p?0:run+1;max=Math.max(max,run)}return max*250};
+// Brillentest 10-12-2026: SDK-pauze hangt, de Web API-pauze komt pas na ~10 s. Nieuws gaf na 8 s op en hervatte,
+// daarna landde de late pauze: met het scherm uit op iPhone bleef het stil tot het scherm weer aan ging.
+async function scenarioNewsSlowPause(){
+  const h=await newsHangCase('trage pauze',Date.UTC(2026,9,20,15,59,40),()=>{window.__mock.sdkPauseHang=true;window.__mock.apiPauseDelayMs=3000},{ios:true,hidden:true});
+  try{
+    await sleep(30000);
+    const st=await mock(h.page),news=await h.page.evaluate(()=>window.MAIRNewsBulletin.status());
+    c.ok('trage pauze: muziek speelt aan het eind',st.playing===true,JSON.stringify(st));
+    c.ok('trage pauze: nieuws niet blijven hangen',news.airing===false,JSON.stringify(news).slice(0,300));
+    noErrors('trage pauze: geen page errors',h);
+  }finally{await h.close()}
+}
 async function scenarioNewsVoiceHangs(){
   const h=await newsHangCase('stem hangt',Date.UTC(2026,9,20,11,59,40),()=>{window.speakText=()=>new Promise(()=>{})});
   try{
@@ -856,7 +945,7 @@ async function scenarioNewsVoiceNotReady(){
   }finally{await h.close()}
 }
 
- const scenarios={newsHour:scenarioNewsHour,newsVoiceHangs:scenarioNewsVoiceHangs,newsJingleHangs:scenarioNewsJingleHangs,newsIosHidden:scenarioNewsIosHidden,newsVoiceNotReady:scenarioNewsVoiceNotReady,newsGuardBackoff:scenarioNewsGuardBackoff,newsScreenOff:scenarioNewsScreenOff,newsScreenOffRefused:scenarioNewsScreenOffRefused,newsScreenOffInterrupt:scenarioNewsScreenOffInterrupt,learnBan:scenarioLearnBan,learnLove:scenarioLearnLove,learnManyBans:scenarioLearnManyBans,studyStation:scenarioStudyStation,rateLimitBackoff:scenarioRateLimitBackoff,backgroundNativeMusicFirst:scenarioBackgroundNativeMusicFirst,nativeSession:scenarioNativeSession,sessionReopen:scenarioSessionReopen,sessionNetworkError:scenarioSessionNetworkError,sessionInvalidGrant:scenarioSessionInvalidGrant,sessionOtherTab:scenarioSessionOtherTab,aiPicksSwitch:scenarioAiPicksSwitch,requestUi:scenarioRequestUi,iosVoiceVolume:scenarioIosVoiceVolume,regressions:scenarioRegressions,reload:scenarioReload,skipThenBreak:scenarioSkipThenBreak,hidden:scenarioHidden,soak:scenarioSoak,request:scenarioRequest,tokenRefresh:scenarioTokenRefresh,start:scenarioStart,djBreak:scenarioDjBreak,writerDown:scenarioWriterDown,ttsDown:scenarioTtsDown,skipDuringBreak:scenarioSkipDuringBreak,deviceLoss:scenarioDeviceLoss,bgDeviceRebuild:scenarioBgDeviceRebuild,bgDeviceGone:scenarioBgDeviceGone,bgOtherDevice:scenarioBgOtherDevice,rateLimit:scenarioRateLimit,sleepTimer:scenarioSleepTimer};
+ const scenarios={newsHour:scenarioNewsHour,newsVoiceHangs:scenarioNewsVoiceHangs,newsSlowPause:scenarioNewsSlowPause,newsJingleHangs:scenarioNewsJingleHangs,newsIosHidden:scenarioNewsIosHidden,newsVoiceNotReady:scenarioNewsVoiceNotReady,newsGuardBackoff:scenarioNewsGuardBackoff,newsScreenOff:scenarioNewsScreenOff,newsScreenOffRefused:scenarioNewsScreenOffRefused,newsScreenOffInterrupt:scenarioNewsScreenOffInterrupt,learnBan:scenarioLearnBan,learnLove:scenarioLearnLove,learnManyBans:scenarioLearnManyBans,studyStation:scenarioStudyStation,rateLimitBackoff:scenarioRateLimitBackoff,backgroundNativeMusicFirst:scenarioBackgroundNativeMusicFirst,nativeSession:scenarioNativeSession,sessionReopen:scenarioSessionReopen,sessionNetworkError:scenarioSessionNetworkError,sessionInvalidGrant:scenarioSessionInvalidGrant,sessionOtherTab:scenarioSessionOtherTab,aiPicksSwitch:scenarioAiPicksSwitch,requestUi:scenarioRequestUi,iosVoiceVolume:scenarioIosVoiceVolume,regressions:scenarioRegressions,reload:scenarioReload,skipThenBreak:scenarioSkipThenBreak,hidden:scenarioHidden,soak:scenarioSoak,request:scenarioRequest,tokenRefresh:scenarioTokenRefresh,start:scenarioStart,djBreak:scenarioDjBreak,writerDown:scenarioWriterDown,ttsDown:scenarioTtsDown,djVoiceHangs:scenarioDjVoiceHangs,nextAtTrackEnd:scenarioNextAtTrackEnd,djHiddenDuringPause:scenarioDjHiddenDuringPause,djAppPauseDuringBreak:scenarioDjAppPauseDuringBreak,djLockPauseDuringBreak:scenarioDjLockPauseDuringBreak,skipDuringBreak:scenarioSkipDuringBreak,deviceLoss:scenarioDeviceLoss,bgDeviceRebuild:scenarioBgDeviceRebuild,bgDeviceGone:scenarioBgDeviceGone,bgOtherDevice:scenarioBgOtherDevice,rateLimit:scenarioRateLimit,sleepTimer:scenarioSleepTimer};
 // iOS verbreekt de Web Playback SDK met het scherm uit of bij een netwerkwissel; de app krijgt alleen not_ready.
 // Voor de fix bleef het daarna stil tot je de app weer opende (recover weigerde in de achtergrond, niets bouwde het device opnieuw).
 const hide=(page,v)=>page.evaluate(x=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>x});Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>x?'hidden':'visible'});document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event(x?'pagehide':'pageshow'))},v);

@@ -62,7 +62,7 @@ async function announce(detail={}){
   // De lock gaat er meteen bij de routestart op: zo stuurt de herplanning geen play naar Spotify terwijl wij gaan pauzeren.
   // Die play kwam op de iPhone soms pas aan als de DJ al praatte: de Spotify-app nam de audio over en de stem brak af.
   // Wat de director daardoor niet naar Spotify stuurde (held), sturen we na afloop alsnog.
-  busy=true;let op=0,paused=false,uri='',error='',track=null,started=false,heldAt=0,nextAt=0;const lock={breakId:'car-ride',acquiredAt:Date.now()};
+  busy=true;let op=0,paused=false,uri='',error='',track=null,started=false,heldAt=0,nextAt=0,pauseP=null;const lock={breakId:'car-ride',acquiredAt:Date.now()};
   window.MAIRAudioTransitionLock=lock;const onReplan=e=>{if(e.detail?.held)heldAt=Date.now()};addEventListener('mair:director-replanned',onReplan);
   try{
     if(!change&&!arrival&&!own)await waitReplan();
@@ -80,7 +80,7 @@ async function announce(detail={}){
     if(someoneTalking(lock))return skip('DJ of nieuws begon terwijl de stem werd gemaakt');
     const p=window.JFMPlayback;
     if(playing){op=window.JFMPlaybackState?.begin?.('dj-handoff',{expectedUri:uri,timeoutMs:60000})||0;paused=true;// vóór de await: hangt het pauzeren, dan zet finally de muziek toch aan
-      if(!await within(p?.djPause?.(uri),8000,'pauzeren duurde te lang'))throw Error(p?.health?.lastError||'Muziek pauzeren voor de rit-aankondiging mislukt')}
+      pauseP=p?.djPause?.(uri);if(!await within(pauseP,8000,'pauzeren duurde te lang'))throw Error(p?.health?.lastError||'Muziek pauzeren voor de rit-aankondiging mislukt')}
     if(window.MAIRVoiceEngine?.speakSafe)await window.MAIRVoiceEngine.speakSafe(text,{breakId:'car-ride',label:'Rit-aankondiging'});
     else if(!await window.speakText(text,false))throw Error(window.JFMDJAudio?.status?.error||'Rit-aankondiging werd niet hoorbaar afgespeeld');
     lastText=text;lastAt=Date.now();if(dest&&!arrival)lastDest={latitude:+dest.latitude,longitude:+dest.longitude};lastError='';
@@ -90,7 +90,7 @@ async function announce(detail={}){
   finally{
     // Muziek gaat altijd weer aan: na de aankondiging het eerste ritnummer vanaf het begin, met één play-opdracht en de
     // nieuwe ritvolgorde erachter. Anders (of als dat mislukt) het oude nummer.
-    if(paused){const p=window.JFMPlayback;try{nextAt=Date.now();started=!error&&!!track?.uri&&await p?.djNext?.('dj-ride-intro',track.uri)}catch(e){window.MAIRRuntime?.caught?.('mair-car-ride-dj.next',e)}if(!started)try{if(!await within(p?.djResume?.(uri),10000,'hervatten duurde te lang'))await window.jfmSpotifyPlayer?.resume?.()}catch(e){window.MAIRRuntime?.caught?.('mair-car-ride-dj.resume',e);try{await window.jfmSpotifyPlayer?.resume?.()}catch{/* niets meer te doen */}}}
+    if(paused){const p=window.JFMPlayback;/* Trage pauze eerst laten afronden, anders landt hij ná het hervatten (zie nieuws). */if(pauseP)await within(Promise.resolve(pauseP).catch(()=>false),15000,'pauze rondde niet af').catch(()=>false);try{nextAt=Date.now();started=!error&&!!track?.uri&&await p?.djNext?.('dj-ride-intro',track.uri)}catch(e){window.MAIRRuntime?.caught?.('mair-car-ride-dj.next',e)}if(!started)try{if(!await within(p?.djResume?.(uri),10000,'hervatten duurde te lang'))await within(window.jfmSpotifyPlayer?.resume?.(),5000,'speler hervatten duurde te lang')}catch(e){window.MAIRRuntime?.caught?.('mair-car-ride-dj.resume',e);try{await within(window.jfmSpotifyPlayer?.resume?.(),5000,'speler hervatten duurde te lang')}catch{/* niets meer te doen */}}}
     try{if(op)window.JFMPlaybackState?.end?.(op,{error})}catch(e){window.MAIRRuntime?.caught?.('mair-car-ride-dj.end',e)}
     removeEventListener('mair:director-replanned',onReplan);
     if(window.MAIRAudioTransitionLock===lock)window.MAIRAudioTransitionLock=null;busy=false;
