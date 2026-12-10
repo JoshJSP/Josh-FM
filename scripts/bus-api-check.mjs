@@ -1,6 +1,7 @@
 // /api/bus: alleen 500/502-ritten, slank antwoord, nette fouten (Josh 24-11).
 import assert from 'node:assert/strict';
 import handler, { ritten, firstLesson } from '../api/bus.js';
+import { withAI, primeAIGuard } from './_ai-guard-test.mjs';
 const leg = (mode, lijn, extra = {}) => ({ mode, routeShortName: lijn, from: { name: 'A', stopId: 'a', lat: 1, lon: 2 }, to: { name: 'B', stopId: 'b' }, startTime: 's', endTime: 'e', realTime: true, tripId: lijn ? 't' + lijn : undefined, intermediateStops: [{ name: 'C', alerts: [{ headerText: 'Bus staking' }] }], legGeometry: { points: 'xyz', precision: 6 }, ...extra });
 const plan = { itineraries: [
   { startTime: '1', endTime: '2', legs: [leg('BUS', '500'), leg('WALK', undefined), leg('BUS', '502')] },
@@ -43,7 +44,12 @@ assert.equal(firstLesson(ics, Date.parse('2026-12-01T00:00:00Z')), null);
   globalThis.fetch = async url => { urls.push(url); return url.startsWith('https://rooster.test') ? { ok: true, text: async () => ics } : { ok: true, json: async () => (/arriveBy/.test(url) ? arrive : plan) } };
   const out = {}; const res = { status(s) { out.status = s; return this }, setHeader(k, v) { out[k] = v }, end(b) { out.body = JSON.parse(b) } };
   const realNow = Date.now; Date.now = () => Date.parse('2026-11-25T21:00:00Z');
-  try { await handler({ method: 'GET', query: { dir: 'heen', les: '1', time: '2026-11-25T21:00:00Z' } }, res) } finally { Date.now = realNow }
+  // Zonder eigen Origin en Spotify-sessie: wel bustijden, nooit de lestijd (die zegt wanneer Josh bij de halte staat).
+  try { await handler({ method: 'GET', query: { dir: 'heen', les: '1', time: '2026-11-25T21:00:00Z' }, headers: {} }, res) } finally { Date.now = realNow }
+  assert.equal(out.status, 200); assert.equal(out.body.les, undefined, 'geen lestijd zonder sessie'); assert.ok(!urls.some(u => u.startsWith('https://rooster.test')), 'rooster niet eens opgehaald');
+  const mocked = globalThis.fetch; await primeAIGuard(); globalThis.fetch = mocked;
+  Date.now = () => Date.parse('2026-11-25T21:00:00Z');
+  try { await handler(withAI({ method: 'GET', query: { dir: 'heen', les: '1', time: '2026-11-25T21:00:00Z' } }), res) } finally { Date.now = realNow }
   assert.equal(out.body.les.start, '2026-11-26T08:00:00.000Z');
   assert.deepEqual(out.body.les.bus, ['a', 'b', 'c'], 'laatste = neem deze (07:49), d komt te laat');
   assert.ok(urls.some(u => u.includes('arriveBy=true') && u.includes('2026-11-26T07%3A53%3A00.000Z')));
@@ -51,6 +57,6 @@ assert.equal(firstLesson(ics, Date.parse('2026-12-01T00:00:00Z')), null);
   assert.ok(!JSON.stringify(out.body).includes('rooster.test'), 'ICS-link nooit in het antwoord');
   // Rooster kapot: busdata komt gewoon, zonder advies.
   globalThis.fetch = async url => url.startsWith('https://rooster.test') ? { ok: false, status: 500 } : { ok: true, json: async () => plan };
-  await handler({ method: 'GET', query: { dir: 'heen', les: '1' } }, res); assert.equal(out.status, 200); assert.equal(out.body.les, undefined); assert.equal(out.body.ritten.length, 1);
+  await handler(withAI({ method: 'GET', query: { dir: 'heen', les: '1' } }), res); assert.equal(out.status, 200); assert.equal(out.body.les, undefined); assert.equal(out.body.ritten.length, 1);
   delete process.env.ROOSTER_ICS; }
 console.log('MAIR bus-API: PASS');
