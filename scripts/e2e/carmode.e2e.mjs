@@ -920,7 +920,9 @@ async function vibeAll({withRoute,searchDelay=0,list=['drive','energy','chill','
     if(withRoute){await startRoute(t);for(let m=500;m<=6000;m+=500)await t.at(m);await until(page,()=>window.MAIRJourneyDirector?.state?.().active,null,8000,'journey actief');await sleep(9000)}
     else{await page.evaluate(()=>window.MAIRCarModePrototype.open());await sleep(300);await page.locator('#mairCarWaveOverlay [data-act="music"]').first().click();await sleep(400)}
     if(searchDelay)await page.evaluate(ms=>{window.__mock.searchDelayMs=ms},searchDelay);
-    let prevV='';
+    // De test start op Hits; Rijden en Energie bouwen ook uit Hits. Dan mag het volgende nummer gelijk blijven (hangt van het
+    // uur af: om 3 uur 's nachts gaf Rijden hetzelfde nummer, 11-12-2026). Daarom telt de startzender als vorige keuze.
+    let prevV=(await page.evaluate(()=>localStorage.getItem('jfm_music_channel_v1')))==='hits'?'drive':'';
     for(const v of list){
       const before=await snap(),name=await page.evaluate(id=>({mair:'MAIR',drive:'Rijden',energy:'Energie',chill:'Chill',party:'Feest',discover:'Ontdekken',forgotten:'Vergeten favorieten'})[id],v);
       await page.evaluate(()=>{window.__toasts.length=0});
