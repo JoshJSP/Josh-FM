@@ -276,7 +276,7 @@ async function testIOSPlayInterruptFallsBackToWebAudio(){
   const started=make(true,async()=>{throw Object.assign(nativeAbort(),{playbackStarted:true})},async()=>{web++;return true});
   await assert.rejects(()=>started.playBlob({size:10},'Fish Audio',{}),/aborted/,'gestarte stem wordt niet dubbel afgespeeld');
   assert.equal(web,0);
-  assert.ok(tts.includes("await within(djContext.resume(),1500);if(djContext.state!=='running')throw"),'Web Audio-route blijft niet hangen op een iOS-resume die nooit terugkomt');
+  assert.ok(tts.includes("await within(djContext.resume().catch(()=>{}),1500);if(djContext.state!=='running')throw"),'Web Audio-route blijft niet hangen op een iOS-resume die nooit terugkomt');
 }
 
 const tests=[
