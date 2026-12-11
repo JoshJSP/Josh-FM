@@ -227,6 +227,37 @@ async function scenarioIosFrozenWebAudio(){
   }finally{await h.close()}
 }
 
+// Proef-schakelaar iPhone-stem: Diagnose zet navigator.audioSession.type op 'ambient', dat blijft na herstarten, en de DJ
+// speelt er gewoon mee. Chromium kent audioSession niet; hier een nep-object zoals Safari het heeft.
+async function scenarioIosAudioSession(){
+  const h=await launch({trackMs:40000});
+  await h.page.addInitScript(()=>{const as={type:'auto',log:[]};Object.defineProperty(navigator,'audioSession',{configurable:true,get:()=>as});const set=Object.getOwnPropertyDescriptor(as,'type');let t='auto';Object.defineProperty(as,'type',{get:()=>t,set:v=>{as.log.push(v);t=v}})});
+  try{
+    await startStation(h);
+    const before=await h.page.evaluate(()=>navigator.audioSession.type);
+    await h.page.evaluate(()=>window.MAIRDiagnosticsHub.open());await sleep(600);
+    const btn=h.page.locator('[data-mair-ios-ambient]');
+    c.ok('iPhone-stem proef: kaart staat in Diagnose, standaard uit',before==='auto'&&/Staat uit/.test(await btn.textContent()),before+' '+await btn.textContent());
+    await btn.click();await sleep(300);
+    c.ok('iPhone-stem proef: aanzetten zet audioSession op ambient',await h.page.evaluate(()=>navigator.audioSession.type==='ambient'&&localStorage.getItem('mair_ios_voice_ambient_v1')==='1')&&/Staat aan/.test(await btn.textContent()));
+    await h.page.evaluate(()=>window.MAIRDiagnosticsHub.close());
+    await h.page.reload({waitUntil:'load'});await h.page.waitForFunction(()=>window.JFMDJAudio?.audioSession,null,{timeout:15000});
+    c.ok('iPhone-stem proef: blijft aan na herstarten',await h.page.evaluate(()=>navigator.audioSession.type==='ambient'));
+    await until(h.page,()=>window.MAIRDJ&&window.__mock,null,15000,'app klaar');
+    await h.page.evaluate(()=>{const b=document.getElementById('play');b&&b.click()});
+    await until(h.page,()=>window.__mock.state().playing,null,25000,'speelt weer');
+    await h.page.evaluate(()=>window.MAIRDJ.armManual());
+    await h.page.evaluate(()=>window.__mock.finishTrack(2500));
+    await until(h.page,()=>{const t=window.MAIRDJ.state().terminalBreaks||[];return t.length&&!window.MAIRDJ.state().busy},null,60000,'break klaar');
+    await sleep(4000);
+    const v=await h.page.evaluate(()=>({at:Number(window.JFMDJAudio.status.lastPlaybackAt)||0,type:navigator.audioSession.type})),st=await mock(h.page);
+    c.ok('iPhone-stem proef: DJ praat en muziek speelt daarna',v.at>0&&v.type==='ambient'&&st.playing===true,JSON.stringify({v,st:st.playing}));
+    await h.page.evaluate(()=>window.JFMDJAudio.audioSession.set(false));
+    c.ok('iPhone-stem proef: uitzetten zet hem terug op auto',await h.page.evaluate(()=>navigator.audioSession.type==='auto'));
+    noErrors('iPhone-stem proef: geen page errors',h);
+  }finally{await h.close()}
+}
+
 // Brillentest 10-12-2026, overgangsbugs. Elk scenario faalde op de code van voor de fix.
 async function djBreakWith(name,inPage,{trackMs=40000}={}){
   const h=await launch({trackMs});
@@ -1069,7 +1100,7 @@ async function scenarioNewsVoiceNotReady(){
   }finally{await h.close()}
 }
 
- const scenarios={newsHour:scenarioNewsHour,newsVoiceHangs:scenarioNewsVoiceHangs,newsSlowPause:scenarioNewsSlowPause,newsJingleHangs:scenarioNewsJingleHangs,newsIosHidden:scenarioNewsIosHidden,newsVoiceNotReady:scenarioNewsVoiceNotReady,newsGuardBackoff:scenarioNewsGuardBackoff,newsScreenOff:scenarioNewsScreenOff,newsScreenOffRefused:scenarioNewsScreenOffRefused,newsScreenOffInterrupt:scenarioNewsScreenOffInterrupt,learnBan:scenarioLearnBan,learnLove:scenarioLearnLove,learnManyBans:scenarioLearnManyBans,studyStation:scenarioStudyStation,rateLimitBackoff:scenarioRateLimitBackoff,backgroundNativeMusicFirst:scenarioBackgroundNativeMusicFirst,nativeSession:scenarioNativeSession,sessionReopen:scenarioSessionReopen,sessionNetworkError:scenarioSessionNetworkError,sessionInvalidGrant:scenarioSessionInvalidGrant,sessionOtherTab:scenarioSessionOtherTab,aiPicksSwitch:scenarioAiPicksSwitch,requestUi:scenarioRequestUi,iosVoiceVolume:scenarioIosVoiceVolume,regressions:scenarioRegressions,reload:scenarioReload,skipThenBreak:scenarioSkipThenBreak,hidden:scenarioHidden,soak:scenarioSoak,request:scenarioRequest,tokenRefresh:scenarioTokenRefresh,start:scenarioStart,djBreak:scenarioDjBreak,writerDown:scenarioWriterDown,ttsDown:scenarioTtsDown,djVoiceHangs:scenarioDjVoiceHangs,iosVoiceFallback:scenarioIosVoiceFallback,iosVoiceBlockedNoTap:scenarioIosVoiceBlockedNoTap,iosVoiceTapPlay:scenarioIosVoiceTapPlay,voiceNoOverlap:scenarioVoiceNoOverlap,iosFrozenWebAudio:scenarioIosFrozenWebAudio,stalledBody:scenarioStalledBody,nextAtTrackEnd:scenarioNextAtTrackEnd,djHiddenDuringPause:scenarioDjHiddenDuringPause,djAppPauseDuringBreak:scenarioDjAppPauseDuringBreak,djLockPauseDuringBreak:scenarioDjLockPauseDuringBreak,skipDuringBreak:scenarioSkipDuringBreak,deviceLoss:scenarioDeviceLoss,bgDeviceRebuild:scenarioBgDeviceRebuild,bgDeviceGone:scenarioBgDeviceGone,bgOtherDevice:scenarioBgOtherDevice,rateLimit:scenarioRateLimit,sleepTimer:scenarioSleepTimer};
+ const scenarios={newsHour:scenarioNewsHour,newsVoiceHangs:scenarioNewsVoiceHangs,newsSlowPause:scenarioNewsSlowPause,newsJingleHangs:scenarioNewsJingleHangs,newsIosHidden:scenarioNewsIosHidden,newsVoiceNotReady:scenarioNewsVoiceNotReady,newsGuardBackoff:scenarioNewsGuardBackoff,newsScreenOff:scenarioNewsScreenOff,newsScreenOffRefused:scenarioNewsScreenOffRefused,newsScreenOffInterrupt:scenarioNewsScreenOffInterrupt,learnBan:scenarioLearnBan,learnLove:scenarioLearnLove,learnManyBans:scenarioLearnManyBans,studyStation:scenarioStudyStation,rateLimitBackoff:scenarioRateLimitBackoff,backgroundNativeMusicFirst:scenarioBackgroundNativeMusicFirst,nativeSession:scenarioNativeSession,sessionReopen:scenarioSessionReopen,sessionNetworkError:scenarioSessionNetworkError,sessionInvalidGrant:scenarioSessionInvalidGrant,sessionOtherTab:scenarioSessionOtherTab,aiPicksSwitch:scenarioAiPicksSwitch,requestUi:scenarioRequestUi,iosVoiceVolume:scenarioIosVoiceVolume,regressions:scenarioRegressions,reload:scenarioReload,skipThenBreak:scenarioSkipThenBreak,hidden:scenarioHidden,soak:scenarioSoak,request:scenarioRequest,tokenRefresh:scenarioTokenRefresh,start:scenarioStart,djBreak:scenarioDjBreak,writerDown:scenarioWriterDown,ttsDown:scenarioTtsDown,djVoiceHangs:scenarioDjVoiceHangs,iosVoiceFallback:scenarioIosVoiceFallback,iosVoiceBlockedNoTap:scenarioIosVoiceBlockedNoTap,iosVoiceTapPlay:scenarioIosVoiceTapPlay,voiceNoOverlap:scenarioVoiceNoOverlap,iosFrozenWebAudio:scenarioIosFrozenWebAudio,iosAudioSession:scenarioIosAudioSession,stalledBody:scenarioStalledBody,nextAtTrackEnd:scenarioNextAtTrackEnd,djHiddenDuringPause:scenarioDjHiddenDuringPause,djAppPauseDuringBreak:scenarioDjAppPauseDuringBreak,djLockPauseDuringBreak:scenarioDjLockPauseDuringBreak,skipDuringBreak:scenarioSkipDuringBreak,deviceLoss:scenarioDeviceLoss,bgDeviceRebuild:scenarioBgDeviceRebuild,bgDeviceGone:scenarioBgDeviceGone,bgOtherDevice:scenarioBgOtherDevice,rateLimit:scenarioRateLimit,sleepTimer:scenarioSleepTimer};
 // iOS verbreekt de Web Playback SDK met het scherm uit of bij een netwerkwissel; de app krijgt alleen not_ready.
 // Voor de fix bleef het daarna stil tot je de app weer opende (recover weigerde in de achtergrond, niets bouwde het device opnieuw).
 const hide=(page,v)=>page.evaluate(x=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>x});Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>x?'hidden':'visible'});document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event(x?'pagehide':'pageshow'))},v);
