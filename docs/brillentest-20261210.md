@@ -62,6 +62,14 @@ Melding: de DJ zette de muziek op pauze maar praatte niet. Pas na een tik op Pla
 - Ritstart: dezelfde iOS-hang liet de aankondiging na 8 s stil vallen. De fallback helpt hier ook. Let op: de aankondiging komt alleen als je in Car Mode een route start.
 - Nieuwe e2e (`iosVoiceFallback`, `iosVoiceBlockedNoTap`, `iosVoiceTapPlay`): de pagina doet zich voor als iPhone en `play()` hangt tot een tik. Op de oude code falen alle drie, precies zoals in de auto.
 
+## Autorit 11-12-2026 (tweede melding): twee stemmen door elkaar
+
+Melding: de DJ begon niet vanzelf en praatte daarna door een andere DJ en door de muziek heen.
+
+- Oorzaak: sinds #122 wacht een stem op de iPhone tot ~5 s op iOS. In dat gat telde hij nog niet als 'aan het woord', dus een tweede stem (nieuws, ritstart) kwam erdoor en beide speelden via Web Audio tegelijk. Gereproduceerd in e2e `voiceNoOverlap` (faalt op v230).
+- Fix: één stem tegelijk op het laagste niveau (debug-tts `playBlob`): een tweede stem valt af. Web Audio telt pas als 'on air' als de klok echt loopt; staat die stil (iOS), dan wordt de bron meteen gestopt en kan hij niet later alsnog gaan praten (e2e `iosFrozenWebAudio`). Afbreken stopt nu ook een stem die nog opstart. Decoderen en volume-schalen hebben een tijdslimiet, plus een noodklep na 3 min.
+- Nog open: dat iOS de stem niet zonder tik laat starten zolang Spotify de audio heeft. Mogelijke route: `navigator.audioSession.type` (alleen op een echte iPhone te testen).
+
 ## Terugdraaien
 
 Vercel → josh-fm → Deployments → de vorige productiedeploy "Promote to Production". Of op main `git revert -m 1 <merge-commit>` van de PR die het probleem gaf.
