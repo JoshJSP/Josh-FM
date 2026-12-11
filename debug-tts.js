@@ -29,6 +29,7 @@ if(djContext){djGain=djContext.createGain();djGain.gain.value=1;djGain.connect(d
 // de stem op vol volume stond ~10 dB boven de muziek, dus de DJ schreeuwde juist
 // als je zacht luisterde. Zelfde factor op beide houdt de balans van 100% vast.
 const voiceLevel=()=>{const v=Number(window.JFMPlayback?.volume);return Number.isFinite(v)?Math.max(0,Math.min(1,v)):1};
+const MEDIA_START_MS=4000;
 const mediaAudio=new Audio();mediaAudio.preload='auto';mediaAudio.playsInline=true;mediaAudio.setAttribute('playsinline','');mediaAudio.volume=1;
 const SILENT='data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQQAAACA';
 async function primeMedia(){if(mediaUnlocked)return true;try{mediaAudio.src=SILENT;mediaAudio.currentTime=0;const p=mediaAudio.play();if(p?.then)await p;mediaAudio.pause();mediaAudio.removeAttribute('src');mediaAudio.load();mediaUnlocked=true;return true}catch{return false}}
@@ -132,9 +133,14 @@ async function playWithMediaElement(blob,label,meta={}){
   // Volume zit in de samples (zie mair-voice-gain.js): element-volume is op iPhone vast. Bij elke fout speelt de originele blob.
   const level=voiceLevel(),scaled=level<0.95?await(window.MAIRVoiceGain?.scale?.(blob,level,djContext)??blob):blob,url=URL.createObjectURL(scaled);let playbackStartedAt=0,success=false,failure=null;
   try{
-    await primeMedia().catch(()=>false);if(meta.signal?.aborted)throw cancelledError(meta.signal.reason);
+    await within(primeMedia().catch(()=>false),1500);if(meta.signal?.aborted)throw cancelledError(meta.signal.reason);
     mediaAudio.pause();mediaAudio.src=url;mediaAudio.currentTime=0;mediaAudio.volume=scaled===blob?level:1;
-    await mediaAudio.play();if(meta.signal?.aborted){mediaAudio.pause();throw cancelledError(meta.signal.reason)}playbackStartedAt=Date.now();lastPlaybackMode='html-audio';lastPlaybackAt=playbackStartedAt;
+    // Autorit 10-12-2026: op de iPhone bleef play() hangen (geen fout, geen geluid) tot er op het scherm werd getikt. De muziek
+    // stond dan stil voor niets. Na MEDIA_START_MS geven we deze route op; playBlob probeert dan Web Audio, en lukt dat ook niet
+    // dan zet de break de muziek terug. Een tik binnen die tijd laat de stem gewoon starten.
+    speakStage='afspelen (wacht op iOS)';const started=mediaAudio.play();let startTimer=0;
+    const startedInTime=await Promise.race([Promise.resolve(started).then(()=>true),new Promise(r=>{startTimer=setTimeout(()=>r(false),MEDIA_START_MS)})]).finally(()=>clearTimeout(startTimer));
+    if(!startedInTime){Promise.resolve(started).catch(()=>{});mediaAudio.pause();throw new Error(`iOS liet de stem niet starten (afspelen kwam na ${MEDIA_START_MS/1000} s niet op gang)`)}if(meta.signal?.aborted){mediaAudio.pause();throw cancelledError(meta.signal.reason)}playbackStartedAt=Date.now();lastPlaybackMode='html-audio';lastPlaybackAt=playbackStartedAt;
     setInfo(`${label} is on air ✓`,'onair');notifyPlayback(meta,'onPlaybackStart',{playbackStartedAt,route:'html-audio',success:true});
     await new Promise((resolve,reject)=>{let done=false;const finish=e=>{if(done)return;done=true;mediaAudio.onended=null;mediaAudio.onerror=null;mediaAudio.ondurationchange=null;mediaAudio.onpause=null;meta.signal?.removeEventListener?.('abort',cancel);clearTimeout(timer);if(activePlayback?.finish===finish)activePlayback=null;e?reject(e):resolve()},cancel=()=>{mediaAudio.pause();finish(cancelledError(meta.signal?.reason))};const late=()=>finish(new Error('Afspelen van de DJ-stem duurde te lang'));let timer=setTimeout(late,45000);mediaAudio.ondurationchange=()=>{const d=mediaAudio.duration;if(Number.isFinite(d)&&d>0){clearTimeout(timer);timer=setTimeout(late,Math.ceil((d-mediaAudio.currentTime)*1000)+3000)}};activePlayback={breakId:String(meta.breakId||''),finish,cancel};mediaAudio.onended=()=>finish();mediaAudio.onerror=()=>finish(new Error('De browser kon de DJ-stem niet afspelen'));mediaAudio.onpause=()=>{if(!mediaAudio.ended)finish(new Error('De stem werd onderbroken (iOS gaf de audio aan een andere app)'))};meta.signal?.addEventListener?.('abort',cancel,{once:true})});
     success=true;return true
@@ -145,7 +151,7 @@ async function playWithMediaElement(blob,label,meta={}){
   }
 }
 async function playWithWebAudio(blob,label,meta={}){
-  if(!djContext)throw new Error('Web Audio is niet beschikbaar');if(djContext.state==='suspended')await within(djContext.resume(),1500);if(djContext.state!=='running')throw new Error('Web Audio staat stil (iOS gaf geen toestemming)');if(meta.signal?.aborted)throw cancelledError(meta.signal.reason);
+  if(!djContext)throw new Error('Web Audio is niet beschikbaar');/* iOS kent ook 'interrupted' (andere app nam de audio): ook dan één keer proberen. */if(djContext.state!=='running')await within(djContext.resume().catch(()=>{}),1500);if(djContext.state!=='running')throw new Error('Web Audio staat stil (iOS gaf geen toestemming)');if(meta.signal?.aborted)throw cancelledError(meta.signal.reason);
   const arr=await blob.arrayBuffer(),buffer=await djContext.decodeAudioData(arr.slice(0)),source=djContext.createBufferSource();source.buffer=buffer;djGain.gain.value=voiceLevel();source.connect(djGain);
   // Een skip tijdens het decoderen kwam nog niet bij een luisteraar aan: nu alsnog afbreken.
   if(meta.signal?.aborted)throw cancelledError(meta.signal.reason);

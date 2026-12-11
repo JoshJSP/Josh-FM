@@ -122,6 +122,71 @@ async function scenarioDjVoiceHangs(){
   }finally{await h.close()}
 }
 
+// Autorit 10-12-2026 (iPhone, Car Mode): de DJ pauzeerde de muziek, maar de stem startte pas na een tik op Play; daarna bleef
+// de muziek uit ("MAIR blijft daarna gepauzeerd"). Hier doet de pagina zich voor als iPhone en blijft play() van de stem
+// hangen tot een tik (pointerdown), zoals iOS doet als een andere app de audio had. waBlocked: Web Audio mag ook niet.
+async function iosVoiceBreak({waBlocked=false,inPage=null}={}){
+  const h=await launch({trackMs:40000});
+  await h.page.addInitScript(waBlocked=>{
+    Object.defineProperty(navigator,'userAgent',{get:()=>'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'});
+    const play=HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play=function(){if(!window.__iosBlock||!String(this.src||'').startsWith('blob:'))return play.call(this);const el=this,want=this.src;window.__iosPending=(window.__iosPending||0)+1;
+      return new Promise((res,rej)=>{const go=()=>{off();play.call(el).then(res,rej)},gone=()=>{if(el.getAttribute('src')&&el.src===want)return;off();rej(new DOMException('The operation was aborted.','AbortError'))},off=()=>{document.removeEventListener('pointerdown',go,true);el.removeEventListener('emptied',gone)};document.addEventListener('pointerdown',go,true);el.addEventListener('emptied',gone)})};
+    if(waBlocked){const d=Object.getOwnPropertyDescriptor(BaseAudioContext.prototype,'state'),resume=AudioContext.prototype.resume;let unlocked=false;document.addEventListener('pointerdown',()=>{if(window.__iosBlock)unlocked=true},true);
+      Object.defineProperty(BaseAudioContext.prototype,'state',{configurable:true,get(){return window.__iosBlock&&!unlocked&&this instanceof AudioContext?'interrupted':d.get.call(this)}});
+      AudioContext.prototype.resume=function(){return window.__iosBlock&&!unlocked?new Promise(()=>{}):resume.call(this)}}
+  },waBlocked);
+  try{
+    await startStation(h);
+    await h.page.evaluate(()=>{window.__iosBlock=true;window.__breakPausedAt=0;const i=setInterval(()=>{if(!window.__breakPausedAt&&window.MAIRDJ.state().busy&&!window.__mock.state().playing)window.__breakPausedAt=Date.now()},50);setTimeout(()=>clearInterval(i),90000)});
+    if(inPage)await h.page.evaluate(inPage);
+    await h.page.evaluate(()=>window.MAIRDJ.armManual());
+    await h.page.evaluate(()=>window.__mock.finishTrack(2500));
+    await until(h.page,()=>!!window.__breakPausedAt,null,30000,'DJ pauzeert de muziek');
+    return h;
+  }catch(e){await h.close();throw e}
+}
+const voiceAired=page=>page.evaluate(()=>{const a=window.JFMDJAudio.status;return{at:Number(a.lastPlaybackAt)||0,mode:a.playbackMode,err:a.error,pending:window.__iosPending||0}});
+// Alleen het audio-element hangt: binnen een paar seconden via Web Audio praten, daarna muziek terug.
+async function scenarioIosVoiceFallback(){
+  const h=await iosVoiceBreak();
+  try{
+    await until(h.page,()=>!window.MAIRDJ.state().busy,null,45000,'break klaar');
+    const v=await voiceAired(h.page),started=await h.page.evaluate(()=>Number(window.JFMDJAudio.status.lastPlaybackAt)-window.__breakPausedAt);await sleep(3000);const st=await mock(h.page);
+    c.ok('iOS stem hangt: element hing echt',v.pending>=1,JSON.stringify(v));
+    c.ok('iOS stem hangt: DJ praat toch, via Web Audio, binnen 10 s',v.mode==='web-audio'&&v.at>0&&started<10000,JSON.stringify({...v,started}));
+    c.ok('iOS stem hangt: muziek daarna weer aan',st.playing===true,JSON.stringify(st));
+    noErrors('iOS stem hangt: geen page errors',h);
+  }finally{await h.close()}
+}
+// Ook Web Audio geblokkeerd, niemand tikt: niet lang stil, muziek komt snel terug.
+async function scenarioIosVoiceBlockedNoTap(){
+  const h=await iosVoiceBreak({waBlocked:true});
+  try{
+    await until(h.page,()=>window.__mock.state().playing,null,30000,'muziek terug');
+    const silent=await h.page.evaluate(()=>Date.now()-window.__breakPausedAt);await sleep(3000);const st=await mock(h.page),dj=await h.page.evaluate(()=>!!window.MAIRDJ.state().busy);
+    c.ok('iOS stem geblokkeerd: muziek binnen 12 s terug (was 20 s+)',silent<12000,'stil '+silent+' ms');
+    c.ok('iOS stem geblokkeerd: muziek speelt, DJ klaar',st.playing===true&&dj===false,JSON.stringify({st,dj}));
+    noErrors('iOS stem geblokkeerd: geen page errors',h);
+  }finally{await h.close()}
+}
+// Ook Web Audio geblokkeerd, Josh tikt op Play terwijl de muziek voor de DJ op pauze staat: de DJ praat en daarna speelt de
+// muziek vanzelf weer. Op de oude code bleef de muziek na de DJ uit.
+async function scenarioIosVoiceTapPlay(){
+  const h=await iosVoiceBreak({waBlocked:true});
+  try{
+    await until(h.page,()=>(window.__iosPending||0)>=1,null,15000,'stem wacht op iOS');
+    await sleep(800);
+    await h.page.locator('#play').click();
+    await until(h.page,()=>!window.MAIRDJ.state().busy,null,45000,'break klaar');
+    await sleep(6000);
+    const v=await voiceAired(h.page),st=await mock(h.page);
+    c.ok('tik op Play tijdens DJ: DJ heeft gepraat',v.at>0,JSON.stringify(v));
+    c.ok('tik op Play tijdens DJ: muziek daarna vanzelf weer aan',st.playing===true,JSON.stringify(st));
+    noErrors('tik op Play tijdens DJ: geen page errors',h);
+  }finally{await h.close()}
+}
+
 // Brillentest 10-12-2026, overgangsbugs. Elk scenario faalde op de code van voor de fix.
 async function djBreakWith(name,inPage,{trackMs=40000}={}){
   const h=await launch({trackMs});
@@ -964,7 +1029,7 @@ async function scenarioNewsVoiceNotReady(){
   }finally{await h.close()}
 }
 
- const scenarios={newsHour:scenarioNewsHour,newsVoiceHangs:scenarioNewsVoiceHangs,newsSlowPause:scenarioNewsSlowPause,newsJingleHangs:scenarioNewsJingleHangs,newsIosHidden:scenarioNewsIosHidden,newsVoiceNotReady:scenarioNewsVoiceNotReady,newsGuardBackoff:scenarioNewsGuardBackoff,newsScreenOff:scenarioNewsScreenOff,newsScreenOffRefused:scenarioNewsScreenOffRefused,newsScreenOffInterrupt:scenarioNewsScreenOffInterrupt,learnBan:scenarioLearnBan,learnLove:scenarioLearnLove,learnManyBans:scenarioLearnManyBans,studyStation:scenarioStudyStation,rateLimitBackoff:scenarioRateLimitBackoff,backgroundNativeMusicFirst:scenarioBackgroundNativeMusicFirst,nativeSession:scenarioNativeSession,sessionReopen:scenarioSessionReopen,sessionNetworkError:scenarioSessionNetworkError,sessionInvalidGrant:scenarioSessionInvalidGrant,sessionOtherTab:scenarioSessionOtherTab,aiPicksSwitch:scenarioAiPicksSwitch,requestUi:scenarioRequestUi,iosVoiceVolume:scenarioIosVoiceVolume,regressions:scenarioRegressions,reload:scenarioReload,skipThenBreak:scenarioSkipThenBreak,hidden:scenarioHidden,soak:scenarioSoak,request:scenarioRequest,tokenRefresh:scenarioTokenRefresh,start:scenarioStart,djBreak:scenarioDjBreak,writerDown:scenarioWriterDown,ttsDown:scenarioTtsDown,djVoiceHangs:scenarioDjVoiceHangs,stalledBody:scenarioStalledBody,nextAtTrackEnd:scenarioNextAtTrackEnd,djHiddenDuringPause:scenarioDjHiddenDuringPause,djAppPauseDuringBreak:scenarioDjAppPauseDuringBreak,djLockPauseDuringBreak:scenarioDjLockPauseDuringBreak,skipDuringBreak:scenarioSkipDuringBreak,deviceLoss:scenarioDeviceLoss,bgDeviceRebuild:scenarioBgDeviceRebuild,bgDeviceGone:scenarioBgDeviceGone,bgOtherDevice:scenarioBgOtherDevice,rateLimit:scenarioRateLimit,sleepTimer:scenarioSleepTimer};
+ const scenarios={newsHour:scenarioNewsHour,newsVoiceHangs:scenarioNewsVoiceHangs,newsSlowPause:scenarioNewsSlowPause,newsJingleHangs:scenarioNewsJingleHangs,newsIosHidden:scenarioNewsIosHidden,newsVoiceNotReady:scenarioNewsVoiceNotReady,newsGuardBackoff:scenarioNewsGuardBackoff,newsScreenOff:scenarioNewsScreenOff,newsScreenOffRefused:scenarioNewsScreenOffRefused,newsScreenOffInterrupt:scenarioNewsScreenOffInterrupt,learnBan:scenarioLearnBan,learnLove:scenarioLearnLove,learnManyBans:scenarioLearnManyBans,studyStation:scenarioStudyStation,rateLimitBackoff:scenarioRateLimitBackoff,backgroundNativeMusicFirst:scenarioBackgroundNativeMusicFirst,nativeSession:scenarioNativeSession,sessionReopen:scenarioSessionReopen,sessionNetworkError:scenarioSessionNetworkError,sessionInvalidGrant:scenarioSessionInvalidGrant,sessionOtherTab:scenarioSessionOtherTab,aiPicksSwitch:scenarioAiPicksSwitch,requestUi:scenarioRequestUi,iosVoiceVolume:scenarioIosVoiceVolume,regressions:scenarioRegressions,reload:scenarioReload,skipThenBreak:scenarioSkipThenBreak,hidden:scenarioHidden,soak:scenarioSoak,request:scenarioRequest,tokenRefresh:scenarioTokenRefresh,start:scenarioStart,djBreak:scenarioDjBreak,writerDown:scenarioWriterDown,ttsDown:scenarioTtsDown,djVoiceHangs:scenarioDjVoiceHangs,iosVoiceFallback:scenarioIosVoiceFallback,iosVoiceBlockedNoTap:scenarioIosVoiceBlockedNoTap,iosVoiceTapPlay:scenarioIosVoiceTapPlay,stalledBody:scenarioStalledBody,nextAtTrackEnd:scenarioNextAtTrackEnd,djHiddenDuringPause:scenarioDjHiddenDuringPause,djAppPauseDuringBreak:scenarioDjAppPauseDuringBreak,djLockPauseDuringBreak:scenarioDjLockPauseDuringBreak,skipDuringBreak:scenarioSkipDuringBreak,deviceLoss:scenarioDeviceLoss,bgDeviceRebuild:scenarioBgDeviceRebuild,bgDeviceGone:scenarioBgDeviceGone,bgOtherDevice:scenarioBgOtherDevice,rateLimit:scenarioRateLimit,sleepTimer:scenarioSleepTimer};
 // iOS verbreekt de Web Playback SDK met het scherm uit of bij een netwerkwissel; de app krijgt alleen not_ready.
 // Voor de fix bleef het daarna stil tot je de app weer opende (recover weigerde in de achtergrond, niets bouwde het device opnieuw).
 const hide=(page,v)=>page.evaluate(x=>{Object.defineProperty(document,'hidden',{configurable:true,get:()=>x});Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>x?'hidden':'visible'});document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event(x?'pagehide':'pageshow'))},v);

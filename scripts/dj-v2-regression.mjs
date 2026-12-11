@@ -47,7 +47,7 @@ ok(boot.includes("load('./mair-dj-v2.js'")&&boot.includes("load('./mair-audio-un
 ok(dj.includes("step('Spotify pause bevestigd','pass'")&&dj.includes("step('DJ playback START bewezen','pass'")&&dj.includes("step('DJ playback END bewezen'")&&dj.includes("step('Spotify resume bevestigd','pass'"),'Voice Check must prove a real correlated pause/audio-start/audio-end/resume handoff');
 ok(dj.includes('voiceCheckBreakId')&&dj.includes('{breakId:voiceCheckBreakId}')&&dj.includes('correlationId:String(breakId'),'Voice Check and playback operation must share one breakId');
 ok(engine.includes('onPlaybackStart')&&engine.includes('onPlaybackEnd')&&engine.includes('Stemprovider gaf geen bewijs van daadwerkelijke audio-start'),'Voice Engine must require provider-level audible start/end evidence');
-ok(voice.includes("notifyPlayback(meta,'onPlaybackStart'")&&voice.includes("notifyPlayback(meta,'onPlaybackEnd'")&&voice.includes('await mediaAudio.play()'),'Fish Audio must emit evidence only from the actual browser playback path');
+ok(voice.includes("notifyPlayback(meta,'onPlaybackStart'")&&voice.includes("notifyPlayback(meta,'onPlaybackEnd'")&&voice.includes('const started=mediaAudio.play()')&&voice.includes('if(!startedInTime)'),'Fish Audio must emit evidence only from the actual browser playback path');
 ok(easy.includes("live=phase==='SPEAKING'")&&easy.includes("setDjLive(detail.phase==='SPEAKING'"),'DJ LIVE UI must only follow the speaking phase');
 ok(!spotifyConfig.includes('loadDJHandoff')&&!spotifyConfig.includes('./dj-handoff-v34.js'),'Retired DJ handoff loader must not poll forever');
 // De car-UI-helft van deze check keek naar renderCar() in runtime-modes.js: de tweede,

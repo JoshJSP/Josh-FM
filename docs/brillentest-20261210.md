@@ -53,6 +53,15 @@ Tests: `npm run predeploy` groen (nieuw: `api-limits`), e2e zie hieronder.
 - Ronde 4: albumhoes die niet laadt (tunnel, CDN-hik) toont nu het MAIR-logo in plaats van een leeg vlak; de hoes-link heeft een naam voor de schermlezer en geen `#`-link meer zonder nummer. Getest: netwerk 60 s weg tijdens het spelen. De app speelt door, maakt geen foutenstorm (~1,5 Spotify-call/s) en herstelt zelf. Daar hoefde niets aan.
 - Testlab/simulator lui laden: niet gedaan. Ze tekenen hun kaart bij het opstarten in Diagnose; de winst (26 KB, al gecachet) weegt niet op tegen het risico.
 
+## Autorit 10-12-2026 (melding Josh, fix 11-12)
+
+Melding: de DJ zette de muziek op pauze maar praatte niet. Pas na een tik op Play praatte hij, en daarna bleef de muziek uit tot nog een tik. Bij de start van de rit werd niets gezegd.
+
+- Oorzaak 1 (iOS): `play()` van de stem kwam niet terug en gaf ook geen fout, tot er getikt werd. Dat doet iOS als een andere app (Spotify) de audio had. Nu: na 4 s deze route opgeven en Web Audio proberen; lukt dat ook niet, dan muziek terug (binnen ~6 s in plaats van 20 s stilte). Web Audio probeert nu ook bij de iOS-stand `interrupted` te hervatten.
+- Oorzaak 2 (mijn #118): Play tijdens een DJ-break telde als "pauze", en sinds #118 bleef de muziek daarna echt uit. Nu: staat de muziek al stil voor de DJ en klinkt de stem nog niet, dan betekent Play "ga door". De tik ontgrendelt de stem en de muziek komt daarna vanzelf terug. Pauze terwijl de DJ echt praat werkt zoals eerst.
+- Ritstart: dezelfde iOS-hang liet de aankondiging na 8 s stil vallen. De fallback helpt hier ook. Let op: de aankondiging komt alleen als je in Car Mode een route start.
+- Nieuwe e2e (`iosVoiceFallback`, `iosVoiceBlockedNoTap`, `iosVoiceTapPlay`): de pagina doet zich voor als iPhone en `play()` hangt tot een tik. Op de oude code falen alle drie, precies zoals in de auto.
+
 ## Terugdraaien
 
 Vercel → josh-fm → Deployments → de vorige productiedeploy "Promote to Production". Of op main `git revert -m 1 <merge-commit>` van de PR die het probleem gaf.
