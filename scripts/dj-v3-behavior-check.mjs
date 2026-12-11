@@ -263,9 +263,9 @@ async function testLongSpeechIsNotCutAt45Seconds(){
   assert.ok(armed>95000,'95 s nieuws krijgt meer dan 95 s, kreeg '+armed);
 }
 async function testIOSPlayInterruptFallsBackToWebAudio(){
-  const tts=fs.readFileSync(new URL('../debug-tts.js',import.meta.url),'utf8'),start=tts.indexOf('async function playBlob('),end=tts.indexOf('\n',start);
+  const tts=fs.readFileSync(new URL('../debug-tts.js',import.meta.url),'utf8'),start=tts.indexOf('async function playBlob('),end=tts.indexOf('\nfunction ',start);
   assert.ok(start>0,'playBlob staat in debug-tts.js');
-  const make=new Function('IS_IOS','playWithMediaElement','playWithWebAudio',`let lastError='';const renderHealth=()=>{};${tts.slice(start,end)};return{playBlob,get lastError(){return lastError}}`);
+  const make=new Function('IS_IOS','playWithMediaElement','playWithWebAudio',`let lastError='',voiceInFlight=null;const renderHealth=()=>{},window={},cancelledError=r=>Object.assign(new Error(String(r||'aborted')),{name:'AbortError'});${tts.slice(start,end)};return{playBlob,get lastError(){return lastError}}`);
   const nativeAbort=()=>Object.assign(new Error('The operation was aborted.'),{name:'AbortError'});
   let web=0;const api=make(true,async()=>{throw nativeAbort()},async()=>{web++;return true});
   assert.equal(await api.playBlob({size:10},'Fish Audio',{signal:{aborted:false}}),true,'iOS-onderbreking valt terug op Web Audio');
@@ -276,6 +276,12 @@ async function testIOSPlayInterruptFallsBackToWebAudio(){
   const started=make(true,async()=>{throw Object.assign(nativeAbort(),{playbackStarted:true})},async()=>{web++;return true});
   await assert.rejects(()=>started.playBlob({size:10},'Fish Audio',{}),/aborted/,'gestarte stem wordt niet dubbel afgespeeld');
   assert.equal(web,0);
+  // Autorit 11-12-2026: één stem tegelijk. Een tweede stem terwijl de eerste nog opstart valt af in plaats van erdoorheen te praten.
+  let release,calls=0;const slow=make(true,()=>++calls===1?new Promise(r=>{release=r}):Promise.resolve(true),async()=>true),first=slow.playBlob({size:10},'DJ',{breakId:'a'});
+  assert.equal(await slow.playBlob({size:10},'Nieuws',{breakId:'b'}),false,'tweede stem valt af zolang de eerste loopt');
+  assert.match(slow.lastError,/andere stem/,'reden staat in de fout');
+  release(true);assert.equal(await first,true,'eerste stem gaat gewoon door');
+  assert.equal(await slow.playBlob({size:10},'Nieuws',{breakId:'b'}),true,'daarna mag de volgende stem weer');
   assert.ok(tts.includes("await within(djContext.resume().catch(()=>{}),1500);if(djContext.state!=='running')throw"),'Web Audio-route blijft niet hangen op een iOS-resume die nooit terugkomt');
 }
 
