@@ -587,6 +587,9 @@ async function scenarioSearch(){
     c.ok('Search Box: één aanvraag met proximity en één binnen ~20 km (bbox)',ah.some(x=>x.prox&&!x.bbox)&&bb.length===4&&Math.abs((bb[3]-bb[1])/2*110.54-20)<2&&Math.abs((bb[2]-bb[0])/2*MX(LAT0)/1000-20)<2,JSON.stringify(ah));
     r=await find('Susu Harmelen');
     c.ok('plek op naam: Susu Harmelen gevonden',/Asian Fusion Susu Harmelen/.test(r[0]||''),JSON.stringify(r));
+    // Josh 11-12-2026: BUas niet te vinden. Mapbox geeft hier iets anders (Testbestemming, dichterbij); BUas staat toch bovenaan.
+    for(const q of['Breda University of applied sciences','BUas','breda univ']){r=await find(q);c.ok(`vaste plek: "${q}" vindt BUas bovenaan`,/Breda University of Applied Sciences/.test(r[0]||'')&&/Hopmansstraat/.test(r[0]||''),JSON.stringify(r))}
+    for(const q of['Bred','Breda','Breda Centraal']){r=await find(q);c.ok(`vaste plek: "${q}" is niet de school, geen BUas`,!r.some(x=>/Breda University/.test(x)),JSON.stringify(r))}
     r=await find('Kerkstraat 1');
     c.ok('Search Box vindt niets: Geocode v6 als terugval (adres)',/Kerkstraat 1/.test(r[0]||'')&&mb.geocode.some(q=>/kerkstraat/i.test(q)),JSON.stringify(r));
     mb.failBox=true;r=await find('test');mb.failBox=false;
