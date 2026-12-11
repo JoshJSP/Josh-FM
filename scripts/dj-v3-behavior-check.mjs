@@ -265,7 +265,7 @@ async function testLongSpeechIsNotCutAt45Seconds(){
 async function testIOSPlayInterruptFallsBackToWebAudio(){
   const tts=fs.readFileSync(new URL('../debug-tts.js',import.meta.url),'utf8'),start=tts.indexOf('async function playBlob('),end=tts.indexOf('\nfunction ',start);
   assert.ok(start>0,'playBlob staat in debug-tts.js');
-  const make=new Function('IS_IOS','playWithMediaElement','playWithWebAudio',`let lastError='',voiceInFlight=null;const renderHealth=()=>{},window={},cancelledError=r=>Object.assign(new Error(String(r||'aborted')),{name:'AbortError'});${tts.slice(start,end)};return{playBlob,get lastError(){return lastError}}`);
+  const make=new Function('IS_IOS','playWithMediaElement','playWithWebAudio',`let lastError='',voiceInFlight=null;const renderHealth=()=>{},applyAudioSession=()=>'auto',window={},cancelledError=r=>Object.assign(new Error(String(r||'aborted')),{name:'AbortError'});${tts.slice(start,end)};return{playBlob,get lastError(){return lastError}}`);
   const nativeAbort=()=>Object.assign(new Error('The operation was aborted.'),{name:'AbortError'});
   let web=0;const api=make(true,async()=>{throw nativeAbort()},async()=>{web++;return true});
   assert.equal(await api.playBlob({size:10},'Fish Audio',{signal:{aborted:false}}),true,'iOS-onderbreking valt terug op Web Audio');
