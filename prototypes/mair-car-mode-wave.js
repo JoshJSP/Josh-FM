@@ -46,8 +46,14 @@ async function ensureLocation({force=false}={}){
 // binnen ~20 km rond je positie. Samenvoegen, dubbele eruit, dichtbij eerst.
 const SEARCH_LAT=.18,SEARCH_LON=.29;
 const toItem=(f,q)=>{const c=f.geometry?.coordinates||[],p=f.properties||{};return{id:p.mapbox_id||'',name:p.name||p.full_address||f.place_name||q,address:p.full_address||p.place_formatted||f.place_name||'',longitude:Number(c[0]),latitude:Number(c[1])}};
+// Vaste plekken die Mapbox niet (goed) kent. Josh 11-12-2026: "Breda University of Applied Sciences kan ik niet vinden".
+// Zelfde punt als de busradio (mair-bus.js SCHOOL). Ze staan altijd bovenaan, ook als Mapbox iets dichterbij teruggeeft.
+const KNOWN_PLACES=[{id:'mair-buas',name:'Breda University of Applied Sciences',address:'Mgr. Hopmansstraat 2, Breda',latitude:51.5866,longitude:4.7926,alias:['buas','breda university','nhtv','hogeschool breda']}];
+const normQ=v=>String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+// Afkorting exact (BUas, NHTV), anders vanaf 7 tekens ("breda u"): "Breda" alleen is de stad, niet de school.
+function knownPlaces(q){const n=normQ(q);if(n.length<3)return[];return KNOWN_PLACES.filter(k=>[k.name,...k.alias].map(normQ).some(a=>a===n||n.length>=7&&(a.startsWith(n)||n.startsWith(a)))).map(({alias,...k})=>({...k}))}
 async function search(q){
-  q=String(q||'').trim();if(q.length<2)return[];if(!token)throw Error('Mapbox-token ontbreekt.');
+  q=String(q||'').trim();if(q.length<2)return[];const own=knownPlaces(q);if(!token){if(own.length)return own;throw Error('Mapbox-token ontbreekt.')}
   searchAbort?.abort();searchAbort=new AbortController();const sig=searchAbort.signal,p=s.pos,tk=encodeURIComponent(token),qq=encodeURIComponent(q);
   const box=`https://api.mapbox.com/search/searchbox/v1/forward?q=${qq}&country=nl&language=nl&limit=8&access_token=${tk}`;
   const urls=p?[`${box}&proximity=${p.longitude},${p.latitude}`,`${box}&bbox=${p.longitude-SEARCH_LON},${p.latitude-SEARCH_LAT},${p.longitude+SEARCH_LON},${p.latitude+SEARCH_LAT}`]:[box];
@@ -55,11 +61,12 @@ async function search(q){
   const seen=new Set();let items=got.flatMap(d=>(d?.features||[]).map(f=>toItem(f,q))).filter(x=>{const k=x.id||`${x.name}|${x.longitude.toFixed(4)},${x.latitude.toFixed(4)}`;if(!Number.isFinite(x.longitude)||!Number.isFinite(x.latitude)||seen.has(k))return false;seen.add(k);return true});
   if(!items.length){
     const prox=p?`&proximity=${p.longitude},${p.latitude}`:'',r=await fetch(`https://api.mapbox.com/search/geocode/v6/forward?q=${qq}&country=nl&language=nl&limit=6${prox}&access_token=${tk}`,{signal:sig});
-    if(!r.ok){if(got.some(Boolean))return[];throw Error(`Zoeken mislukt (${r.status}).`)}
+    if(!r.ok){if(got.some(Boolean)||own.length)return own;throw Error(`Zoeken mislukt (${r.status}).`)}
     items=((await r.json()).features||[]).map(f=>toItem(f,q)).filter(x=>Number.isFinite(x.longitude)&&Number.isFinite(x.latitude))
   }
-  if(p)for(const x of items)x.km=hav(p,x)/1000;
-  return(p?items.sort((a,b)=>a.km-b.km):items).slice(0,8)
+  items=items.filter(x=>!own.some(k=>hav(k,x)<300));
+  if(p)for(const x of[...own,...items])x.km=hav(p,x)/1000;
+  return[...own,...(p?items.sort((a,b)=>a.km-b.km):items)].slice(0,8)
 }
 const resultsHtml=()=>s.searchResults.length||s.searchQuery.length>=2?s.searchResults.map((x,i)=>`<div class="car-place"><button data-result-index="${i}"><b>${esc(x.name)}</b><small>${esc([x.address,Number.isFinite(x.km)?lower(dist(x.km*1000)):''].filter(Boolean).join(' · '))}</small></button><button class="car-place-star" data-place-save="result:${i}" aria-label="Plek opslaan">${isSaved(x)?'★':'☆'}</button></div>`).join(''):placeLists();
 // Mapbox Directions (ook driving-traffic) neemt hoogstens 25 coördinaten: start + stops + einde.
